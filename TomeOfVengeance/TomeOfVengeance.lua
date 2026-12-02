@@ -18,7 +18,8 @@ function App.toggle()
   if ns.UI and ns.UI.Book then pcall(ns.UI.Book.toggle) end
 end
 
-local O, G = ns.Outing, ns.Grudges
+local O, G, S = ns.Outing, ns.Grudges, ns.Sprees
+local spree, spreeSeen, spreeSession = S.new(), {}, nil
 local outingTicker, lastTally, lastPayload, sendingId
 local outing, grudges = {}, G.new()
 local grudgeQueue, grudgeLive, grudgeHeard, grudgeSession = {}, {}, {}, nil
@@ -102,6 +103,7 @@ function App.outingState() return outing end
 local function saveOuting() App.db.outing = O.save(outing) end
 
 function App.refreshOuting(event)
+  if spreeSession ~= outing.id then spreeSession, spreeSeen = outing.id, {} end
   saveOuting()
   if O.isActive(outing) then
     if event == "started" or event == "joined" or event == "resumed" then beginGrudgeSync() end
@@ -253,7 +255,8 @@ local function recordDeath(result, ctx)
     grudgeMe(), C.outingTime(), O.isActive(outing))
   if rec then queueGrudge(rec); refreshGrudges() end
   refreshPlates()
-  ns.Outing.credit(outing, "deaths")
+  S.death(spree)
+  ns.Outing.credit(outing, "deaths", enemyName or "Unknown")
   saveOuting()
 end
 
@@ -267,6 +270,10 @@ end
 
 local function credit(held)
   App.announce(ns.Record.kill(App.db, held.who, held.ctx))
+  local tier = S.kill(spree)
+  App.db.bestSpree = spree.best
+  if tier then App.announce({ { kind = "spree", header = "Tome of Vengeance",
+    title = tier .. "! (" .. spree.streak .. ")" } }) end
   local rec = G.avenge(grudges, held.who.guid, grudgeMe(), C.outingTime())
   if rec then queueGrudge(rec); refreshGrudges(); announceGrudge("avenged", rec) end
   refreshPlates()
@@ -279,6 +286,7 @@ local function handle(event, ...)
     if ... ~= addon or App.db then return end
     TomeOfVengeanceDB = ns.Store.migrate(TomeOfVengeanceDB or {})
     App.db = TomeOfVengeanceDB
+    spree = S.new(App.db.bestSpree)
     local grudgeReset
     grudges, grudgeReset = G.restore(App.db.grudges)
     if grudgeReset then print("Tome of Vengeance: guild grudges failed their integrity check and were reset.") end
@@ -331,8 +339,24 @@ local function handle(event, ...)
     if not msg then return end
     local state = outing
     state.meName = C.me()
+    local old = state.id == msg.id and state.members and state.members[sender]
+    local before = old and old.streak or 0
     local change = O.receive(state, msg, sender, C.senderAuth(sender), C.outingTime())
-    if change then App.refreshOuting(change) end
+    if change then
+      if spreeSession ~= state.id then spreeSession, spreeSeen = state.id, {} end
+      if msg.kind == "T" then
+        local spreeEvent = S.remote(spreeSeen, sender, before, msg.streak or 0, C.outingTime())
+        if spreeEvent and App.db.settings.spreeAnnounce then
+          local realm = (C.me() or ""):match("^[^-]+%-(.+)$")
+          local name = ns.Display.name(sender, nil, realm)
+          local title = spreeEvent == "ended" and (name .. "'s " .. S.tier(before) .. " was ended by "
+            .. ns.Display.name(msg.killer ~= "" and msg.killer or "Unknown", nil, realm))
+            or (name .. " is on a " .. spreeEvent .. "! (" .. msg.streak .. ")")
+          App.announce({ { kind = "spree", silent = spreeEvent == "ended", header = "Guild outing", title = title } })
+        end
+      end
+      App.refreshOuting(change)
+    end
   elseif event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
     if not C.groupChannel() then outing.pendingStops = nil end
     if not C.groupChannel() and O.isActive(outing) then
@@ -448,6 +472,7 @@ if StaticPopupDialogs then
     OnAccept = function()
       TomeOfVengeanceDB = ns.Store.migrate({})
       App.db, sightings, names = TomeOfVengeanceDB, {}, {}
+      spree, spreeSeen = S.new(), {}
       grudges, grudgeQueue, grudgeLive, grudgeHeard, grudgeSession = G.new(), {}, {}, {}, nil
       saveGrudges()
       refreshPlates()

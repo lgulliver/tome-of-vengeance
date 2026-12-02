@@ -4,11 +4,12 @@ local Store = {}
 
 Store.DEFAULTS = {
   version = 2,
+  bestSpree = 0,
   settings = {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
-    outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
+    spreeAnnounce = true, outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true,
-    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING" },
+    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree = "RAID_WARNING" },
   },
   players = {}, races = {}, classes = {}, total = { kills = 0, deaths = 0 },
   titles = {}, ledger = {}, factionsSeen = {}, outing = {},

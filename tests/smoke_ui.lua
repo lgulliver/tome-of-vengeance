@@ -1498,4 +1498,144 @@ do
   print("PASS smoke Grudge live changes preserve gossip jitter")
 end
 
+-- Killing sprees: real recording, transport, controls and UI rendering.
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
+  local ns = loadAddon(env)
+  strictCalls(env)
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true } }
+  ns.App.startOuting()
+  env.advance(60)
+  local anns, show = {}, ns.UI.Toast.show
+  ns.UI.Toast.show = function(ann) anns[#anns + 1] = ann; return show(ann) end
+  local function kill()
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  end
+  local function death()
+    env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die()
+  end
+  local function spreeAnns()
+    local result = {}
+    for _, ann in ipairs(anns) do if ann.kind == "spree" then result[#result + 1] = ann end end
+    return result
+  end
+  env.SOUNDKIT.READY_CHECK = 123456
+  ns.App.db.settings.sounds.spree = "READY_CHECK"
+  for _ = 1, 3 do kill() end
+  check(ns.App.db.bestSpree == 3, "best-ever persisted")
+  check(spreeAnns()[1] and spreeAnns()[1].title == "Killing Spree! (3)", "local tier toast")
+  env.advance(60)
+  check(env.sounds[#env.sounds][1] == 123456, "local spree plays selected sound")
+  env.elapse(2)
+  local own
+  for _, sent in ipairs(env.sent) do
+    local msg = ns.Outing.decode(sent.text, "Hero-Home")
+    if msg and msg.kind == "T" then own = sent.text; check(msg.streak == 3 and msg.best == 3, "own tally carries spree") end
+  end
+  check(own, "own tally sent")
+  local count = #spreeAnns()
+  env.fire("CHAT_MSG_ADDON", "TOVOUT", own, "RAID", "Hero")
+  check(#spreeAnns() == count, "own broadcast has no duplicate toast")
+  env.elapse(20)
+  local function receive(k, d, streak, best, seq, killer)
+    local state = ns.App.outingState()
+    local text = ns.Outing.encode({ kind = "T", id = state.id, startedAt = state.startedAt,
+      kills = k, deaths = d, streak = streak, best = best, killer = killer or "", seq = seq }, "Bob-Home")
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", text, "RAID", "Bob")
+  end
+  receive(3, 0, 3, 3, 1)
+  check(spreeAnns()[count + 1].title == "Bob is on a Killing Spree! (3)", "remote tier toast")
+  env.elapse(5); receive(3, 1, 0, 3, 2, "Foe-Away")
+  check(spreeAnns()[count + 2].title == "Bob's Killing Spree was ended by Foe-Away", "ended toast names killer")
+  ns.UI.Book.open("settings")
+  local book = env.TomeOfVengeanceBook
+  check(book.leftPage.controls.spreeAnnounce:GetChecked(), "remote sprees default on")
+  book.leftPage.controls.spreeAnnounce:Click()
+  env.elapse(10); receive(8, 1, 5, 5, 3)
+  check(#spreeAnns() == count + 2, "setting suppresses remote toast")
+  local picker = book.rightPage.sounds.spree
+  check(picker, "spree sound dropdown exists")
+  env.openMenu(picker.select)[2].func()
+  check(ns.App.db.settings.sounds.spree == "PVP_THROUGH_QUEUE", "spree sound choice saved")
+  picker.play:Click()
+  check(env.sounds[#env.sounds][1], "spree sound preview")
+  ns.UI.Book.open("outing")
+  local row = book.rightPage.rows[1]
+  check(row.streak:GetText() == "5", "Tome streak column updates with announcements off")
+  row:GetScript("OnEnter")(row)
+  check(env.GameTooltip._text == "Best spree: 5", "streak tooltip shows outing best")
+  row:GetScript("OnLeave")(row)
+  check(book.rightPage.tiles[5].label:GetText() == "BEST SPREE" and
+    book.rightPage.tiles[5].value:GetText() == "Bob (5)", "Best spree tile")
+  check(ns.UI.OutingBoard.frame.visibleRows[1].streak:GetText() == "5", "floating streak column")
+  death()
+  check(ns.App.outingState().me.streak == 0 and ns.App.outingState().me.best == 3, "death resets current not outing best")
+  env.fire("PLAYER_DEAD")
+  check(ns.App.db.total.deaths == 1 and ns.App.outingState().me.deaths == 1, "duplicate death guard intact")
+  ns.UI.Book.open("titles")
+  check(book.rightPage.bestSpree:GetText() == "Best spree ever: 3", "Titles best-ever display")
+  for _, missing in ipairs({ "PlaySound", "SOUNDKIT", "GameTooltip", "GetServerTime" }) do env[missing] = nil end
+  row:GetScript("OnEnter")(row); row:GetScript("OnLeave")(row)
+  for _ = 1, 3 do kill() end
+  env.advance(60)
+  check(ns.App.db.total.kills == 6 and ns.App.outingState().me.kills == 6, "missing APIs preserve tracking")
+  check(env.Sprees == nil and env.Outing == nil, "spree modules stay private")
+  print("PASS smoke killing sprees local remote controls board titles and missing APIs")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  env.homeGroup, env.homeRaid = true, true
+  env.roster = { { name = "Hero", guild = true }, { name = "Bob", guild = true } }
+  local anns = {}
+  ns.UI.Toast.show = function(ann) if ann.kind == "spree" then anns[#anns + 1] = ann end end
+  local function receive(k, d, streak, best, seq)
+    local text = ns.Outing.encode({ kind = "T", id = "Bob-Home:980", startedAt = 980,
+      kills = k, deaths = d, streak = streak, best = best, seq = seq }, "Bob-Home")
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", text, "RAID", "Bob")
+  end
+  receive(3, 0, 3, 3, 1)
+  check(#anns == 1, "join from TALLY announces member tier")
+  env.elapse(4); receive(5, 0, 5, 5, 2)
+  check(#anns == 1, "join does not reset member anti-spam clock")
+  env.elapse(1); receive(5, 1, 0, 5, 3)
+  check(#anns == 2 and anns[2].title == "Bob's Rampage was ended by Unknown", "ended exactly at five seconds")
+  check(ns.App.outingState().members["Bob-Home"].streak == 0, "suppressed tier still updates board")
+  print("PASS smoke spree joining anti-spam boundary")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  local function kill()
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  end
+  for _ = 1, 3 do kill() end
+  local saved = ns.App.db
+  check(saved.bestSpree == 3, "personal spree works outside outings")
+  env = dofile("tests/wow_stub.lua")
+  env.TomeOfVengeanceDB = saved
+  ns = loadAddon(env)
+  strictCalls(env)
+  local anns = {}
+  ns.UI.Toast.show = function(ann) if ann.kind == "spree" then anns[#anns + 1] = ann end end
+  for _ = 1, 2 do kill() end
+  check(#anns == 0 and ns.App.db.bestSpree == 3, "reload resets session streak and keeps best-ever")
+  kill()
+  check(#anns == 1 and anns[1].title == "Killing Spree! (3)", "first post-reload tier starts at three")
+  env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
+  check(ns.App.db.bestSpree == 0, "erase resets best-ever")
+  kill()
+  check(#anns == 1 and ns.App.db.bestSpree == 1, "erase also resets runtime streak")
+  print("PASS smoke personal sprees reload best-ever and erase")
+end
+
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

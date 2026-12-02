@@ -3,11 +3,12 @@ local ns, T = ...
 T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
   T.eq(db.version, 2)
+  T.eq(db.bestSpree, 0)
   T.eq(db.settings, {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
-    outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
+    spreeAnnounce = true, outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true,
-    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING" },
+    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree = "RAID_WARNING" },
   })
   T.eq(db.total, { kills = 0, deaths = 0 })
   for _, key in ipairs({ "players", "races", "classes", "titles", "ledger", "factionsSeen" }) do

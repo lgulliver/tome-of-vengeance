@@ -46,7 +46,7 @@ end)
 T.test("join_from_guild_tally", function()
   local s = {}
   T.eq(O.receive(s, tally(), "Bob-Home", guild, 121), "joined")
-  T.eq(s.members["Bob-Home"], { kills = 3, deaths = 1, seq = 2, last = 121 })
+  T.eq(s.members["Bob-Home"], { kills = 3, deaths = 1, seq = 2, last = 121, streak = 0, best = 0, killer = "" })
 end)
 T.test("newer_outing_replaces_older", function()
   local s = {}
@@ -81,7 +81,7 @@ end)
 T.test("credit_only_when_active", function()
   local s = {}; O.credit(s, "kills"); T.eq(s, {})
   O.start(s, "Hero-Home", 100); O.credit(s, "kills"); O.credit(s, "deaths"); O.credit(s, "bad")
-  T.eq(s.me, { kills = 1, deaths = 1 }); O.stop(s, 101); O.credit(s, "kills"); T.eq(s.me.kills, 1)
+  T.eq(s.me, { kills = 1, deaths = 1, streak = 0, best = 1, killer = "" }); O.stop(s, 101); O.credit(s, "kills"); T.eq(s.me.kills, 1)
 end)
 T.test("timeout_ignores_own_heartbeats", function()
   local s = {}; O.start(s, "Hero-Home", 100)
@@ -122,7 +122,7 @@ T.test("reordered_tallies_never_reduce_counters", function()
   local s = {}; O.start(s, "Hero-Home", 100)
   O.receive(s, tally(s.id, 100, 7, 2), "Bob-Home", guild, 121)
   O.receive(s, tally(s.id, 100, 3, 1, "Bob-Home"), "Bob-Home", guild, 122)
-  T.eq(s.members["Bob-Home"], { kills = 7, deaths = 2, seq = 2, last = 121 })
+  T.eq(s.members["Bob-Home"], { kills = 7, deaths = 2, seq = 2, last = 121, streak = 0, best = 0, killer = "" })
 end)
 
 local function signed(kills, deaths, seq, sender)
@@ -211,4 +211,100 @@ T.test("loads_without_bit_library", function()
   end)
   bit = saved
   T.ok(ok, err)
+end)
+
+local function spreePacket(k, d, streak, best, seq, killer)
+  return O.decode(O.encode({ kind = "T", id = "Bob-Home:100", startedAt = 100,
+    kills = k, deaths = d, streak = streak, best = best, killer = killer or "", seq = seq }, "Bob-Home"), "Bob-Home")
+end
+T.test("spree_fields_signed_and_killer_pipe_rejected", function()
+  local msg = spreePacket(10, 1, 5, 8, 1, "Foe-Away")
+  T.eq(msg.streak, 5); T.eq(msg.best, 8); T.eq(msg.killer, "Foe-Away")
+  for _, field in ipairs({ "streak", "best", "killer" }) do
+    local changed = {}; for k, v in pairs(msg) do changed[k] = v end
+    changed[field] = field == "killer" and "Other" or 9
+    T.eq(O.receive({}, changed, "Bob-Home", guild, 130), nil, field)
+  end
+  T.eq(O.encode({ kind = "T", id = "Bob-Home:100", startedAt = 100, kills = 1,
+    deaths = 0, streak = 1, best = 1, seq = 1, killer = "Bad|Name" }, "Bob-Home"), nil)
+end)
+T.test("spree_rate_rules_leave_rejected_state_unchanged", function()
+  for _, values in ipairs({ { 3, 0, 4, 4 }, { 4, 0, 5, 5 }, { 3, 0, 0, 3 },
+    { 4, 0, 2, 3 }, { 4, 1, 1, 2 } }) do
+    local s = {}; O.receive(s, spreePacket(3, 0, 3, 3, 1), "Bob-Home", guild, 110)
+    local before = s.members["Bob-Home"]
+    T.eq(O.receive(s, spreePacket(values[1], values[2], values[3], values[4], 2),
+      "Bob-Home", guild, 120), nil)
+    T.ok(rawequal(before, s.members["Bob-Home"])); T.eq(s.lastOther, 110)
+  end
+  local s = {}; O.receive(s, spreePacket(3, 0, 3, 3, 1), "Bob-Home", guild, 110)
+  T.eq(O.receive(s, spreePacket(5, 0, 5, 5, 2), "Bob-Home", guild, 120), "updated")
+  T.eq(O.receive(s, spreePacket(5, 1, 0, 5, 3, "Foe"), "Bob-Home", guild, 121), "updated")
+  T.eq(O.board(s, "Hero-Home")[1].best, 5)
+end)
+T.test("spree_wire_truncates_utf8_killer_to_255_bytes", function()
+  local msg = spreePacket(5, 1, 0, 5, 3, string.rep("é", 200))
+  T.ok(msg); T.ok(#msg.killer > 0 and #msg.killer < 400); T.eq(#msg.killer % 2, 0)
+  T.ok(#O.encode(msg, "Bob-Home") <= 255)
+end)
+T.test("spree_best_of_outing_sealed_for_self_and_members", function()
+  local s = {}; O.start(s, "Hero-Home", 100)
+  for _ = 1, 3 do O.credit(s, "kills") end
+  O.credit(s, "deaths", "Foe")
+  T.eq(s.me.streak, 0); T.eq(s.me.best, 3)
+  local msg = { kind = "T", id = s.id, startedAt = 100, kills = 3, deaths = 0,
+    streak = 3, best = 3, seq = 1 }
+  O.receive(s, O.decode(O.encode(msg, "Bob-Home"), "Bob-Home"), "Bob-Home", guild, 110)
+  for _, member in ipairs({ "me", "Bob-Home" }) do
+    local saved = O.save(s)
+    if member == "me" then saved.me.best = 999 else saved.members[member].best = 999 end
+    local _, reset = O.restore(saved); T.ok(reset, member)
+  end
+end)
+
+T.test("spree_malformed_saved_best_resets_without_error", function()
+  local s = {}; O.start(s, "Hero-Home", 100); O.credit(s, "kills")
+  for _, bad in ipairs({ "bad", {}, -1 }) do
+    local saved = O.save(s); saved.me.best = bad
+    local restored, reset = O.restore(saved)
+    T.ok(reset); T.eq(restored.me.kills, 0)
+  end
+end)
+T.test("spree_upgrade_keeps_existing_sealed_outing_scores", function()
+  local saved = { id = "Hero-Home:100", startedAt = 100, me = { kills = 7, deaths = 2 },
+    seq = 4, members = { ["Bob-Home"] = { kills = 3, deaths = 1 } } }
+  saved.seal = ns.OutingIntegrity.sign("save", "Hero-Home:100", "100", "7", "2", "4")
+  local restored, reset = O.restore(saved)
+  T.ok(not reset); T.eq(restored.me.kills, 7); T.eq(restored.members["Bob-Home"].kills, 3)
+  T.ok(O.save(restored).seal ~= saved.seal, "upgraded snapshots use spree seal")
+end)
+T.test("spree_seal_covers_remote_current_and_killer", function()
+  local s = {}; O.receive(s, spreePacket(3, 0, 3, 3, 1), "Bob-Home", guild, 110)
+  for _, field in ipairs({ "streak", "killer" }) do
+    local saved = O.save(s)
+    saved.members["Bob-Home"][field] = field == "killer" and "Forged" or 2
+    local _, reset = O.restore(saved); T.ok(reset, field)
+  end
+end)
+T.test("spree_wire_rejects_changed_signed_fields", function()
+  local text = O.encode({ kind = "T", id = "Bob-Home:100", startedAt = 100,
+    kills = 10, deaths = 1, seq = 2, streak = 5, best = 8, killer = "Foe" }, "Bob-Home")
+  for _, replacement in ipairs({ "|6|8|Foe|", "|5|9|Foe|", "|5|8|Other|" }) do
+    local tampered, count = text:gsub("|5|8|Foe|", replacement)
+    T.eq(count, 1); T.eq(O.decode(tampered, "Bob-Home"), nil)
+  end
+end)
+T.test("spree_false_seal_cannot_bypass_upgrade_check", function()
+  local s = {}; O.start(s, "Hero-Home", 100); O.credit(s, "kills")
+  local saved = O.save(s); saved.seal = false
+  local restored, reset = O.restore(saved)
+  T.ok(reset); T.eq(restored.me.kills, 0)
+end)
+T.test("spree_bad_seal_discards_untrusted_remote_sprees", function()
+  local s = {}; O.receive(s, spreePacket(3, 0, 3, 3, 1), "Bob-Home", guild, 110)
+  local saved = O.save(s); saved.members["Bob-Home"].best = "bad"
+  local restored, reset = O.restore(saved)
+  T.ok(reset); T.eq(restored.members["Bob-Home"].best, 0)
+  T.eq(restored.members["Bob-Home"].streak, 0)
+  T.ok(O.save(restored).seal, "reset state can be saved again")
 end)

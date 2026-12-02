@@ -51,6 +51,7 @@ Book.registerSection("settings", {
     host.controls = {}
     for i, entry in ipairs({ { "alerts", "Nemesis alerts" }, { "sound", "Alert sounds" }, { "minimap", "Minimap button" },
       { "plateMarkers", "Mark revenge targets on nameplates" },
+      { "spreeAnnounce", "Announce guildmates' sprees" },
       { "outingBoardEnabled", "Show outing board" }, { "outingSummary", "Post outing summary to guild chat" } }) do
       local key = entry[1]
       local control = W.checkbox(host)
@@ -72,7 +73,7 @@ Book.registerSection("settings", {
       end)
       host.controls[key] = control
     end
-    local label = Book.text(host, "Nemesis threshold: " .. db.settings.nemesisThreshold, -338)
+    local label = Book.text(host, "Nemesis threshold: " .. db.settings.nemesisThreshold, -386)
     local slider, anchor = W.slider(host, db.settings.nemesisThreshold, 2, 10, function(_, value)
       local threshold = math.max(2, math.min(10, math.floor(value + 0.5)))
       ns.App.db.settings.nemesisThreshold = threshold
@@ -80,14 +81,15 @@ Book.registerSection("settings", {
       pcall(ns.UI.Plates.refresh)
     end)
     anchor:SetSize(host:GetWidth() - 40, 20)
-    anchor:SetPoint("TOPLEFT", host, "TOPLEFT", 20, -374)
+    anchor:SetPoint("TOPLEFT", host, "TOPLEFT", 20, -422)
     host.controls.threshold = slider
-    Book.text(host, "2 – 10 deaths", -404, 12, Theme.MUTED)
+    Book.text(host, "2 – 10 deaths", -452, 12, Theme.MUTED)
+    host:SetHeight(490)
   end,
   buildEntry = function(host, db)
     W.heading(host, "Sounds & records", 0)
     host.sounds, host.controls = {}, {}
-    for i, kind in ipairs({ "unlock", "title", "nemesis" }) do
+    for i, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
       local y = -38 - (i - 1) * 66
       W.heading(host, kind, y)
       local selectButton = W.soundPicker(host, kind, y - 32)
@@ -99,14 +101,14 @@ Book.registerSection("settings", {
       play.label:SetWidth(74)
       host.sounds[kind] = { select = selectButton, play = play }
     end
-    W.heading(host, "Floating outing board", -244)
-    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -280, 20, 100)
-    boardSlider(host, db, "outingBoardScale", "Board scale", -344, 70, 150)
-    boardToggle(host, db, "outingBoardLocked", "Lock position", -408)
-    boardToggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -448)
-    host.erase = button(host, "Erase the Tome", -502, function()
+    W.heading(host, "Floating outing board", -310)
+    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -346, 20, 100)
+    boardSlider(host, db, "outingBoardScale", "Board scale", -410, 70, 150)
+    boardToggle(host, db, "outingBoardLocked", "Lock position", -474)
+    boardToggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -514)
+    host.erase = button(host, "Erase the Tome", -568, function()
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end
     end)
-    host:SetHeight(550)
+    host:SetHeight(616)
   end,
 })

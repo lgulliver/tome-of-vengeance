@@ -106,13 +106,18 @@ Book.registerSection("outing", {
       { label = "Guild deaths", value = deaths, color = Theme.DEATH },
       { label = "On the board", value = #rows },
       { label = "MVP", value = rows[1] and rows[1].kills > 0 and W.name(rows[1].name) or "—", color = Theme.HEADING },
+      { label = "Best spree", value = Board.best(rows), color = Theme.HEADING },
     })
+    host.tiles[5].value:SetFontObject(Theme.font(12))
+    host.tiles[5].value:SetHeight(30)
     local mvp = host.tiles[4].value
     mvp:SetFontObject(Theme.font(14))
     mvp:SetHeight(30)
     mvp:SetWordWrap(false)
     y = W.heading(host, "Leaderboard", y)
-    W.iconRow(host, y, { name = "#  Member", value = "K / D", height = 26, nameColor = Theme.MUTED })
+    local heading = W.iconRow(host, y, { name = "#  Member", value = "K / D", height = 26, nameColor = Theme.MUTED })
+    Board.spree(heading, {})
+    heading.streak:SetText(Board.FIRE)
     y = y - 28
     for i, rec in ipairs(rows) do
       local age = math.max(0, (state.endedAt or ns.Compat.outingTime()) - (rec.last or state.startedAt))
@@ -120,6 +125,7 @@ Book.registerSection("outing", {
       local row = W.iconRow(host, y, { name = i .. "  " .. W.name(rec.name) .. (rec.me and " (you)" or ""),
         value = W.tally(rec.kills, rec.deaths), sub = not rec.me and ("Last update · " .. age .. "s") or nil, height = height })
       Board.own(row, rec.me)
+      Board.spree(row, rec)
       host.rows[#host.rows + 1] = row
       y = y - height
     end

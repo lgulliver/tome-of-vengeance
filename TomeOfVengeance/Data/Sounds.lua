@@ -8,6 +8,11 @@ local Sounds = {}
 -- supported client; any missing key falls back to 8959 at runtime via
 -- ns.Compat.playSound.
 Sounds.LIST = {
+  spree = {
+    { key = "RAID_WARNING", label = "Raid warning" },
+    { key = "PVP_THROUGH_QUEUE", label = "PvP queue ready" },
+    { key = "READY_CHECK", label = "Ready check" },
+  },
   unlock = {
     { key = "READY_CHECK", label = "Ready check" },
     { key = "UI_BATTLEGROUND_COUNTDOWN_FINISHED", label = "Battleground countdown" },

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add killing spree tiers at 3/5/10/15 recorded kills, local tier toasts and a configurable built-in spree sound. Personal session streak resets on death/reload; best-ever persists and appears on Titles.
+- Extend signed outing TALLYs with current streak, best of outing and a bounded, pipe-free killer name. Enforce streak/counter consistency, seal saved spree fields and preserve older sealed outing scores during upgrade. Outing streaks resume with the outing across reload to retain the death-only shared reset rule.
+- Add guildmate tier and spree-ended toasts with a per-member five-second cooldown and an opt-out setting, fire texture streak columns with best-of-outing tooltips, and an Outing Best spree tile.
+
 - Fixed deaths counting twice when the client fires its death event twice; existing doubled deaths are removed once on load where the ledger still records them.
 - Add persistent guild grudges from outing deaths, cleared by confirmed own kills inside or outside outings. Sync signed grudge/revenge records over the existing home-group outing transport with jitter, gossip suppression, replay rejection and retries; seal saved state independently of personal records and outing scores.
 - Add red banner nameplate markers below personal killer/nemesis precedence, creation and revenge toasts, and an Outing Grudges view showing open targets and the last 20 avenged entries. Bound open grudges to 50 and revenge tombstones to 200.

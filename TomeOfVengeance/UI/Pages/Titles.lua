@@ -39,5 +39,6 @@ Book.registerSection("titles", {
     W.heading(host, "Your epithet", 0)
     Book.text(host, db.activeTitle and ns.Titles.name(db.activeTitle) or "Choose an earned title.", -42)
     Book.text(host, "Titles live within the Tome.", -80, 14, Theme.MUTED)
+    host.bestSpree = Book.text(host, "Best spree ever: " .. db.bestSpree, -116, 14, Theme.HEADING)
   end,
 })

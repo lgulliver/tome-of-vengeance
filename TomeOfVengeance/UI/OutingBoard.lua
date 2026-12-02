@@ -41,6 +41,42 @@ function Board.own(row, mine)
   row.own:SetShown(mine)
 end
 
+-- Dedicated fixed-width column keeps counts readable on the compact board.
+Board.FIRE = "|TInterface\\Icons\\Spell_Fire_Fire:14:14|t"
+function Board.spree(row, rec)
+  if not row.streak then row.streak = Book.text(row, "", -4, 12, Theme.HEADING) end
+  row.streak:ClearAllPoints()
+  row.streak:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -4)
+  row.streak:SetSize(30, 18)
+  row.streak:SetJustifyH("RIGHT")
+  row.streak:SetText(tostring(rec.streak or 0))
+  row.count:ClearAllPoints()
+  row.count:SetPoint("TOPRIGHT", row, "TOPRIGHT", -38, -4)
+  row.count:SetWidth(74)
+  row.label:SetWidth(math.max(12, row:GetWidth() - 120))
+  row.bestSpree = rec.best or 0
+  row:SetScript("OnEnter", function(self)
+    if GameTooltip and GameTooltip.SetOwner and GameTooltip.SetText and GameTooltip.Show then
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Best spree: " .. self.bestSpree)
+      GameTooltip:Show()
+    end
+  end)
+  row:SetScript("OnLeave", function()
+    if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+  end)
+end
+
+function Board.best(rows)
+  local best
+  for _, row in ipairs(rows) do
+    if row.best > 0 and (not best or row.best > best.best or (row.best == best.best and row.name < best.name)) then
+      best = row
+    end
+  end
+  return best and (W.name(best.name) .. " (" .. best.best .. ")") or "—"
+end
+
 local function create()
   if Board.frame then return Board.frame end
   local frame = Theme.panel(UIParent, "raised")
@@ -87,9 +123,14 @@ local function create()
     ns.App.db.settings.outingBoard.shown = false
     frame:Hide()
   end)
+  frame.streakHeader = Book.text(frame, "K / D       " .. Board.FIRE, -58, 12, Theme.MUTED)
+  frame.streakHeader:ClearAllPoints()
+  frame.streakHeader:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -58)
+  frame.streakHeader:SetWidth(112)
+  frame.streakHeader:SetJustifyH("RIGHT")
   frame.rows = {}
   for i = 1, 6 do
-    frame.rows[i] = W.iconRow(frame, -62 - (i - 1) * 28, { height = 26, value = "0 / 0", valueWidth = 88 })
+    frame.rows[i] = W.iconRow(frame, -82 - (i - 1) * 28, { height = 26, value = "0 / 0", valueWidth = 88 })
     frame.rows[i].sub:Hide()
   end
   frame.total = Book.text(frame, "", -240, 13, Theme.TEXT)
@@ -112,6 +153,7 @@ function Board.refresh(event)
   if event == "started" or event == "joined" then settings.outingBoard.shown = settings.outingBoardEnabled end
   if event == "resumed" and settings.outingBoard.shown == nil then settings.outingBoard.shown = settings.outingBoardEnabled end
   local active = O.isActive(state)
+  frame.streakHeader:SetShown(active)
   frame.fill:SetColorTexture(Theme.PANEL[1], Theme.PANEL[2], Theme.PANEL[3], settings.outingBoardOpacity / 100)
   for _, edge in ipairs(frame.edges) do
     edge:SetVertexColor(Theme.EDGE[1], Theme.EDGE[2], Theme.EDGE[3], settings.outingBoardOpacity / 100)
@@ -133,10 +175,11 @@ function Board.refresh(event)
       row.label:SetText(entry.rank .. "  " .. (rec.me and "You" or W.name(rec.name)))
       row.count:SetText(W.tally(rec.kills, rec.deaths))
       Board.own(row, rec.me)
+      Board.spree(row, rec)
       row:Show()
       frame.visibleRows[#frame.visibleRows + 1] = row
     end
-    local y = -68 - #chosen * 28
+    local y = -88 - #chosen * 28
     frame.total:ClearAllPoints()
     frame.total:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y)
     frame.total:SetText("Guild   " .. W.tally(kills, deaths))

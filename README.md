@@ -15,6 +15,7 @@ Remember every enemy player you've slain and every foe who slew you, in a PvP jo
 - Movable Tome window, minimap launcher and settings inside the Tome.
 - Guild outings with a live leaderboard, movable top-five board and saved last result.
 - Persistent guild grudges created during outings, shared revenge markers, avenged history and toasts.
+- Killing sprees at 3/5/10/15 kills, signed guild outing announcements, streak columns and a saved personal best.
 
 ## Screenshots
 
@@ -75,7 +76,15 @@ Outing messages use only home PARTY/RAID channels. Instance kills still count lo
 
 “Post outing summary to guild chat” defaults off. When enabled, only the member pressing Stop posts one line with totals, duration and top scorer. No other outing traffic uses guild chat. Stop flushes your final tally before ending; transport-rejected final tally/Stop messages retry every 30 seconds while you remain in the home group.
 
-### Guild grudges
+### Killing sprees
+
+Recorded kills build your personal session streak; a recorded death resets it. Reloading or logging out starts a fresh personal streak. Titles shows your account-wide best spree ever. Tiers are **Killing Spree** (3), **Rampage** (5), **Unstoppable** (10) and **Godlike** (15). Entering a tier shows a local toast and plays the selected **spree** sound; the existing Alert sounds toggle controls playback. Midnight honour-confirmed assists count under the same rules as personal tracking.
+
+During an outing, a separate outing streak starts at zero, stays within your outing kills, and resets on a recorded death. Signed tallies carry current streak, best of outing and the last killer. Guildmates see tier and spree-ended toasts, limited to one per member per five seconds. Your own broadcasts never duplicate your local tier toast. Turn off **Announce guildmates' sprees** to hide remote spree toasts while keeping the board columns. No extra addon messages or guild-chat announcements are sent.
+
+Both boards show a fire texture column; hover a row for that member's best of outing. The Outing page adds a **Best spree** tile. Outing streaks and bests survive reload with the sealed outing score; this preserves the rule that a shared streak can reset only when recorded deaths increase. Personal session streak still resets on reload. Existing sealed outing scores upgrade without losing kills or deaths.
+
+## Guild grudges
 
 An enemy who kills you during an active outing becomes a guild grudge. Repeat deaths update the latest victim, time and count. Grudges persist across outings and reloads until a guildmate records a kill against that enemy. Your own kill clears the grudge immediately, even outside an outing; that revenge is saved and shared at the next outing. Kill confirmation follows the same rules as personal tracking.
 
