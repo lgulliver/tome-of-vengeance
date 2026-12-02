@@ -1,5 +1,8 @@
 local env = setmetatable({}, { __index = _G })
 env.frames, env.messages, env.sounds = {}, {}, {}
+-- Forever exposes bit operations without LuaJIT's tobit helper.
+env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor, lshift = bit.lshift, rshift = bit.rshift }
+env.missingTextureMethods, env.missingFrameMethods = {}, {}
 env.sent, env.chat, env.tickers = {}, {}, {}
 env.homeGroup, env.homeRaid = false, false
 env.roster = {}
@@ -29,6 +32,8 @@ local objects = {}
 
 local mt = {
   __index = function(t, k)
+    if t._kind == "Texture" and env.missingTextureMethods[k] then return nil end
+    if t._kind ~= "Texture" and env.missingFrameMethods[k] then return nil end
     local m = methods[k]
     if m then return m end
     if ({ SetupMenu = true, Init = true, RegisterCallback = true, SetDefaultText = true,
@@ -218,6 +223,7 @@ methods.CreateTexture = function(self, name)
   end
   t.SetTexCoord = function(self_, ...) self_._coords = { ... } end
   t.SetAtlas = function(self_, atlas) self_._atlas = atlas end
+  for method in pairs(env.missingTextureMethods) do t[method] = nil end
   return t
 end
 
@@ -397,6 +403,24 @@ env.SendChatMessage = function(text, channel) env.chat[#env.chat + 1] = { text =
 env.CombatLogGetCurrentEventInfo = function() return unpack(env.cleu or {}) end
 env.GetClientDisplayExpansionLevel = function() return 11 end
 env.GetBuildInfo = function() return "12.0", "", "", 120100 end
+env.nameplates = {}
+env.C_NamePlate = {
+  GetNamePlateForUnit = function(unit) return env.nameplates[unit] end,
+  GetNamePlates = function()
+    local plates = {}
+    for _, plate in pairs(env.nameplates) do plates[#plates + 1] = plate end
+    return plates
+  end,
+}
+env.addPlate = function(unit)
+  local plate = env.CreateFrame("Frame")
+  plate.namePlateUnitToken = unit
+  plate:Show()
+  -- Any attempt to parent regions to a protected nameplate is a test failure.
+  plate.CreateTexture = function() error("texture parented to protected nameplate") end
+  env.nameplates[unit] = plate
+  return plate
+end
 env.UnitGUID = function(unit) return unit == "player" and "ME" or "E1" end
 env.UnitName = function(unit)
   if unit == "player" then return "Hero", "Home" end

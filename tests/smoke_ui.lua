@@ -935,8 +935,9 @@ for _, case in ipairs(controlCases) do
     scroll:GetScript("OnMouseWheel")(scroll, -2)
     check(scroll:GetVerticalScroll() == 60, profile .. " wheel scroll works")
   end
-  for _, key in ipairs({ "alerts", "sound", "minimap", "outingBoardEnabled", "outingSummary" }) do
+  for _, key in ipairs({ "alerts", "sound", "minimap", "outingBoardEnabled", "outingSummary", "plateMarkers" }) do
     local control = book.leftPage.controls[key]
+    check(control ~= nil, profile .. " missing checkbox " .. key)
     check(control._template == (not bare and "UICheckButtonTemplate" or nil), profile .. " checkbox template")
     local old = db.settings[key]
     control:Click()
@@ -1039,4 +1040,166 @@ for _, missing in ipairs(missingCapabilities) do
   print("PASS smoke missing " .. missing[1])
 end
 
-print("37 smoke profiles passed, 0 failed")
+-- Real event handlers swallow errors by design; surface them in marker tests.
+local function strictCalls(env)
+  env.pcall = function(fn, ...)
+    local result = { pcall(fn, ...) }
+    check(result[1], tostring(result[2]))
+    return unpack(result)
+  end
+end
+
+local function markerFor(env, plate)
+  for _, frame in ipairs(env.frames) do
+    for _, point in ipairs(frame._points) do
+      if point[2] == plate then return frame, frame._children[1] end
+    end
+  end
+end
+
+for _, restricted in ipairs({ false, true }) do
+  local env = dofile("tests/wow_stub.lua")
+  local honorKills = 0
+  if restricted then
+    env.C_Secrets = { HasSecretRestrictions = function() return true end }
+    env.GetPVPSessionStats = function() return honorKills end
+  end
+  local ns = loadAddon(env)
+  strictCalls(env)
+  check(ns.UI.Plates, "Plates module missing")
+  local plate = env.addPlate("nameplate1")
+  local who, ctx = ns.Compat.who("E1", "Fizz"), ns.Compat.context()
+  local rec = ns.Store.player(ns.App.db, who, ctx)
+  rec.deaths = 1
+  env.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  local marker, icon = markerFor(env, plate)
+  check(marker and marker:IsShown() and icon:IsShown(), "killer marker shown on add")
+  check(marker:GetParent() == env.UIParent and icon:GetParent() == marker, "marker owns texture outside plate")
+  check(#plate._children == 0, "protected plate gets no children")
+  check(icon:GetTexture() == "Interface\\Icons\\Ability_DualWield" and marker:GetWidth() == 16, "killer swords and size")
+  local count = #env.frames
+  ns.UI.Plates.refresh()
+  check(#env.frames == count, "refresh reuses marker")
+  if restricted then
+    env.fire("UNIT_DIED", "E1")
+    check(rec.kills == 0 and marker:IsShown(), "unconfirmed kill leaves debt marker visible")
+    honorKills = 1
+    env.fire("PLAYER_PVP_KILLS_CHANGED")
+  else
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  end
+  check(rec.kills == 1 and not marker:IsShown(), "recorded kill clears even score live")
+  if restricted then
+    env.C_DeathRecap = { GetRecapEvents = function()
+      return { { sourceGUID = "E1", sourceName = "Fizz", sourceFlags = 0x10548, timestamp = 5 } }
+    end }
+    env.fire("PLAYER_DEAD")
+  else
+    env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+    env.fire("PLAYER_DEAD")
+  end
+  check(rec.deaths == 2 and marker:IsShown(), "recorded death restores debt marker live")
+  rec.deaths = 3
+  ns.UI.Plates.refresh()
+  check(icon:GetTexture() == "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8" and marker:GetWidth() == 20,
+    "nemesis skull and size")
+  ns.UI.Book.open("settings")
+  local controls = env.TomeOfVengeanceBook.leftPage.controls
+  controls.threshold:SetValue(4)
+  check(icon:GetTexture() == "Interface\\Icons\\Ability_DualWield", "threshold changes marker live")
+  controls.plateMarkers:Click()
+  check(not marker:IsShown(), "setting off hides all markers")
+  env.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  check(not marker:IsShown(), "setting off suppresses added plates")
+  controls.plateMarkers:Click()
+  check(marker:IsShown(), "setting on refreshes visible markers")
+  env.secret = "E1"
+  setmetatable(ns.App.db.players, { __index = function() error("secret GUID used for lookup") end })
+  local saved = ns.App.db.players.E1
+  ns.App.db.players.E1 = nil
+  ns.UI.Plates.show("nameplate1")
+  check(not marker:IsShown(), "secret GUID skips lookup and clears stale marker")
+  ns.App.db.players.E1, env.secret = saved, nil
+  setmetatable(ns.App.db.players, nil)
+  ns.UI.Plates.show("nameplate1")
+  env.UnitCanAttack = function() return false end
+  ns.UI.Plates.show("nameplate1")
+  check(not marker:IsShown(), "friendly units skipped")
+  env.UnitCanAttack = function() return true end
+  env.UnitIsPlayer = function() return false end
+  ns.UI.Plates.show("nameplate1")
+  check(not marker:IsShown(), "NPC plates skipped")
+  env.UnitIsPlayer = function() return true end
+  ns.UI.Plates.show("nameplate1")
+  env.nameplates.nameplate1 = nil
+  env.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+  check(not marker:IsShown(), "removed unit hides without plate lookup")
+  env.nameplates.nameplate2 = plate
+  plate.namePlateUnitToken = "nameplate2"
+  env.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+  check(marker:IsShown() and markerFor(env, plate) == marker, "recycled plate reuses marker")
+  ns.App.db.players.E1 = nil
+  ns.UI.Plates.refresh()
+  check(not marker:IsShown(), "recycled plate without record clears marker")
+  print("PASS smoke revenge markers " .. (restricted and "Midnight" or "CLEU"))
+end
+
+local plateMissing = {
+  "C_NamePlate", "GetNamePlateForUnit", "GetNamePlates", "UnitGUID", "UnitIsPlayer", "UnitCanAttack",
+  "CreateTexture", "SetTexture", "SetSize", "SetPoint", "Show", "Hide",
+}
+for _, missing in ipairs(plateMissing) do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  check(ns.UI.Plates, "Plates module missing")
+  local plate = env.addPlate("nameplate1")
+  local rec = ns.Store.player(ns.App.db, ns.Compat.who("E1", "Fizz"), ns.Compat.context())
+  rec.deaths = 3
+  if missing == "C_NamePlate" then env.C_NamePlate = nil
+  elseif missing == "GetNamePlateForUnit" or missing == "GetNamePlates" then env.C_NamePlate[missing] = nil
+  elseif missing:match("^Unit") then env[missing] = nil
+  elseif missing == "CreateTexture" then env.missingFrameMethods[missing] = true
+  else env.missingTextureMethods[missing] = true end
+  ns.UI.Plates.show("nameplate1")
+  local count = #env.frames
+  for _ = 1, 3 do
+    ns.UI.Plates.show("nameplate1")
+    ns.UI.Plates.refresh()
+  end
+  check(#env.frames == count, missing .. " does not leak frames on refresh")
+  ns.App.db.settings.plateMarkers = false
+  ns.UI.Plates.refresh()
+  ns.UI.Plates.hide("nameplate1")
+  check(#plate._children == 0, missing .. " leaves plate untouched")
+  print("PASS smoke missing nameplate API " .. missing)
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  local db = ns.App.db
+  local one, two = env.addPlate("nameplate1"), env.addPlate("nameplate2")
+  env.UnitGUID = function(unit) return unit == "nameplate1" and "E1" or "E2" end
+  for _, guid in ipairs({ "E1", "E2" }) do
+    ns.Store.player(db, ns.Compat.who(guid, "Fizz"), ns.Compat.context()).deaths = 3
+  end
+  ns.UI.Plates.refresh()
+  local first, second = markerFor(env, one), markerFor(env, two)
+  check(first:IsShown() and second:IsShown(), "refresh discovers visible plates without add events")
+  env.C_NamePlate.GetNamePlates = nil
+  db.settings.plateMarkers = false
+  ns.UI.Plates.refresh()
+  check(not first:IsShown() and not second:IsShown(), "off hides every tracked plate without enumeration")
+  db.settings.plateMarkers = true
+  ns.UI.Plates.refresh()
+  check(first:IsShown() and second:IsShown(), "on refreshes tracked plates without enumeration")
+  env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
+  check(not first:IsShown() and not second:IsShown(), "erase clears every outstanding marker")
+  print("PASS smoke marker refresh fallback and reset")
+end
+
+print("52 smoke profiles passed, 0 failed")

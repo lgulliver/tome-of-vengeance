@@ -135,7 +135,7 @@ end
 local function unitSight(unit)
   if not UnitIsPlayer or not UnitCanAttack or not UnitIsPlayer(unit) or not UnitCanAttack("player", unit) then return end
   local guid = UnitGUID and UnitGUID(unit)
-  if not guid or C.isSecret(guid) then return end
+  if C.isSecret(guid) or not guid then return end
   local who = C.who(guid, UnitName and UnitName(unit))
   C.enrich(who, unit)
   ns.Store.player(App.db, who, C.context())
@@ -150,9 +150,14 @@ local function recapEvents()
   return C_DeathRecap.GetRecapEvents(id)
 end
 
+local function refreshPlates()
+  if ns.UI and ns.UI.Plates then pcall(ns.UI.Plates.refresh) end
+end
+
 local function recordDeath(result, ctx)
   local entry = names[result.who.guid]
   App.announce(ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx))
+  refreshPlates()
   ns.Outing.credit(outing, "deaths")
   saveOuting()
 end
@@ -167,6 +172,7 @@ end
 
 local function credit(held)
   App.announce(ns.Record.kill(App.db, held.who, held.ctx))
+  refreshPlates()
   ns.Outing.credit(outing, "kills")
   saveOuting()
 end
@@ -287,7 +293,10 @@ local function handle(event, ...)
   elseif event == "DUEL_FINISHED" then
     ns.CombatLog.setDuel(combat, nil)
   elseif event == "NAME_PLATE_UNIT_ADDED" then
+    pcall(ns.UI.Plates.show, (...))
     unitSight((...))
+  elseif event == "NAME_PLATE_UNIT_REMOVED" then
+    pcall(ns.UI.Plates.hide, (...))
   elseif event == "PLAYER_TARGET_CHANGED" then
     unitSight("target")
   elseif event == "UPDATE_MOUSEOVER_UNIT" then
@@ -297,7 +306,7 @@ end
 
 frame:SetScript("OnEvent", function(_, event, ...) pcall(handle, event, ...) end)
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "COMBAT_LOG_EVENT_UNFILTERED", "PLAYER_DEAD",
-  "DUEL_REQUESTED", "DUEL_FINISHED", "NAME_PLATE_UNIT_ADDED",
+  "DUEL_REQUESTED", "DUEL_FINISHED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
   "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "GROUP_LEFT" }) do
   if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then
     pcall(frame.RegisterEvent, frame, event)
@@ -324,6 +333,7 @@ if StaticPopupDialogs then
     OnAccept = function()
       TomeOfVengeanceDB = ns.Store.migrate({})
       App.db, sightings, names = TomeOfVengeanceDB, {}, {}
+      refreshPlates()
       local faction = C.context().faction
       if faction then App.db.factionsSeen[faction] = true end
       combat = ns.CombatLog.new({ playerGUID = C.playerGUID(), isSecret = C.isSecret, window = 12 })

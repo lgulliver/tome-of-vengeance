@@ -10,6 +10,7 @@ Remember every enemy player you've slain and every foe who slew you, in a PvP jo
 - Race and class pages that unlock as you slay foes.
 - Milestone titles, unlock toasts and built-in WoW sounds.
 - Nemesis alerts and a recent encounters ledger.
+- Revenge markers beside hostile player nameplates: crossed swords while you owe a kill, skulls for nemeses; clear when the score is even.
 - Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
 - Movable Tome window, minimap launcher and settings inside the Tome.
 - Guild outings with a live leaderboard, movable top-five board and saved last result.
@@ -55,6 +56,8 @@ Gather guildmates in one home party or raid. A guildmate who leads the group (or
 Each member broadcasts their own running kills and deaths, using the same recording rules as personal tracking. The Tome shows totals, duration, MVP and the full leaderboard; the floating board shows the top five plus your row. Drag it to save its position when unlocked. Its close button hides it for the current outing; a new outing shows it again. “Show outing board” in settings controls automatic display. Start/Stop sits at the top right of the Tome's outing detail pane; the list pane shows the current or last outing summary. MVP stays “—” until someone records a kill.
 
 The Tome panes show Blizzard scrollbars when content overflows and support the mouse wheel. Settings uses Blizzard checkboxes, sliders and sound dropdowns, with a Play button beside each sound. Controls select modern or legacy Blizzard templates by availability, falling back to wheel scrolling, sound cycling and textured controls when unavailable. Erase the Tome still asks for confirmation.
+
+“Mark revenge targets on nameplates” in Settings is on by default and applies immediately. Markers anchor beside Blizzard's base plate and may sit approximately with replacement nameplate addons. Plates with secret GUIDs are silently skipped on Midnight-engine clients (Retail 12.x and Forever), so markers may be absent in battlegrounds and arenas. Missing nameplate or texture APIs disable affected markers safely.
 
 The dark Settings page includes saved floating-board preferences, applied immediately:
 

@@ -6,7 +6,7 @@ T.test("migrate_fills_defaults", function()
   T.eq(db.settings, {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
-    alerts = true, sound = true, nemesisThreshold = 3, minimap = true,
+    alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true,
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING" },
   })
   T.eq(db.total, { kills = 0, deaths = 0 })

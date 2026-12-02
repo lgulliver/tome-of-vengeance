@@ -80,3 +80,30 @@ T.test("list_sorted", function()
   T.ok(rawequal(list[1], db.players.G3))
   T.eq(ns.Nemesis.list(database()), {})
 end)
+
+T.test("mark_killer", function()
+  T.ok(type(ns.Nemesis.mark) == "function", "Nemesis.mark missing")
+  T.eq(ns.Nemesis.mark({ deaths = 2, kills = 1 }, 3), "killer")
+end)
+
+T.test("mark_nemesis", function()
+  T.eq(ns.Nemesis.mark({ deaths = 3, kills = 1 }, 3), "nemesis")
+  T.eq(ns.Nemesis.mark({ deaths = 3, kills = 1 }, 4), "killer")
+end)
+
+T.test("mark_even", function()
+  T.eq(ns.Nemesis.mark({ deaths = 3, kills = 3 }, 3), nil)
+end)
+
+T.test("mark_ahead", function()
+  T.eq(ns.Nemesis.mark({ deaths = 3, kills = 4 }, 3), nil)
+end)
+
+T.test("mark_no_record", function()
+  T.eq(ns.Nemesis.mark(nil, 3), nil)
+end)
+
+T.test("plate_markers_migrate_default_and_preserve_off", function()
+  T.eq(ns.Store.migrate({}).settings.plateMarkers, true)
+  T.eq(ns.Store.migrate({ settings = { plateMarkers = false } }).settings.plateMarkers, false)
+end)

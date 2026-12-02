@@ -9,6 +9,11 @@ function Nemesis.is(rec, threshold)
   return rec.deaths >= threshold and rec.kills < rec.deaths
 end
 
+function Nemesis.mark(rec, threshold)
+  if not rec or rec.deaths <= rec.kills then return end
+  return Nemesis.is(rec, threshold) and "nemesis" or "killer"
+end
+
 function Nemesis.list(db)
   local list = {}
   for guid, rec in pairs(db.players) do

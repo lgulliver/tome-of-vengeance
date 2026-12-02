@@ -25,6 +25,7 @@ Compat.lua
 UI/Theme.lua
 UI/Widgets.lua
 UI/Toast.lua
+UI/Plates.lua
 UI/Book.lua
 UI/OutingBoard.lua
 UI/Pages/Races.lua

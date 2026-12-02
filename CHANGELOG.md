@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add revenge nameplate markers: crossed swords for outstanding kills owed and skulls for nemeses, clearing as soon as the score evens. Add a saved, default-on “Mark revenge targets on nameplates” checkbox using the existing Blizzard control fallbacks; apply toggle and threshold changes live.
+- Keep marker textures on addon-owned frames anchored beside base nameplates, skip secret GUIDs silently, and tolerate missing nameplate/texture APIs. Cover marker classification, combat refresh, settings, plate reuse/removal and missing APIs with tests.
+
 - Use Blizzard scrollbars on both Tome panes, sound dropdowns, checkboxes, sliders with steppers and red action buttons while keeping the dark panels. Feature-detect templates and APIs, with legacy controls and wheel/cycle/texture fallbacks; preserve live settings and reset confirmation.
 - Exercise controls under modern and legacy APIs for Retail, Forever, Era, BC Anniversary and Mists, including missing templates/methods/dependencies and stable pooled rebuilds.
 
