@@ -2,7 +2,7 @@ local ns, T = ...
 
 T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
-  T.eq(db.version, 1)
+  T.eq(db.version, 2)
   T.eq(db.settings, {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
@@ -122,4 +122,51 @@ T.test("migrate_preserves_board_preferences_and_position", function()
   T.eq(db.settings.outingBoardOnlyActive, false)
   T.eq(db.settings.outingBoard.x, 42)
   T.eq(db.settings.outingBoard.shown, false)
+end)
+
+T.test("migrate_v1_drops_duplicate_deaths", function()
+  local ctx = function(k, d) return { world = { k = k, d = d }, battleground = { k = 0, d = 0 }, arena = { k = 0, d = 0 } } end
+  local db = {
+    version = 1,
+    total = { kills = 1, deaths = 5 },
+    players = {
+      A = { raceFile = "Human", classFile = "MAGE", kills = 1, deaths = 3, ctx = ctx(1, 3), chars = { ["Me-Realm"] = { k = 1, d = 3 } } },
+      B = { raceFile = "Dwarf", classFile = "HUNTER", kills = 0, deaths = 2, ctx = ctx(0, 2),
+        chars = { ["Me-Realm"] = { k = 0, d = 1 }, ["Alt-Realm"] = { k = 0, d = 1 } } },
+    },
+    races = { Human = { kills = 1, deaths = 3 }, Dwarf = { kills = 0, deaths = 2 } },
+    classes = { MAGE = { kills = 1, deaths = 3 }, HUNTER = { kills = 0, deaths = 2 } },
+    ledger = {
+      { t = 100, kind = "death", guid = "A", ctxKind = "world" },
+      { t = 101, kind = "death", guid = "A", ctxKind = "world" }, -- duplicate (1 s)
+      { t = 102, kind = "kill", guid = "A", ctxKind = "world" },
+      { t = 200, kind = "death", guid = "A", ctxKind = "world" }, -- real, 98 s later
+      { t = 300, kind = "death", guid = "B", ctxKind = "world" },
+      { t = 300, kind = "death", guid = "B", ctxKind = "world" }, -- duplicate (0 s)
+    },
+  }
+  db = ns.Store.migrate(db)
+  T.eq(db.version, 2)
+  T.eq(#db.ledger, 4)
+  T.eq(db.total.deaths, 3)
+  T.eq({ db.players.A.deaths, db.players.A.ctx.world.d, db.players.A.chars["Me-Realm"].d }, { 2, 2, 2 })
+  T.eq({ db.players.B.deaths, db.players.B.ctx.world.d }, { 1, 1 })
+  -- Two characters met B: which one died twice is unknown, so per-character counts stay.
+  T.eq({ db.players.B.chars["Me-Realm"].d, db.players.B.chars["Alt-Realm"].d }, { 1, 1 })
+  T.eq({ db.races.Human.deaths, db.races.Dwarf.deaths, db.classes.MAGE.deaths, db.classes.HUNTER.deaths }, { 2, 1, 2, 1 })
+  T.eq(db.players.A.kills, 1)
+end)
+
+T.test("migrate_v2_leaves_ledger_alone", function()
+  local db = ns.Store.migrate({ version = 2, total = { kills = 0, deaths = 2 },
+    ledger = { { t = 1, kind = "death", guid = "A" }, { t = 1, kind = "death", guid = "A" } } })
+  T.eq(#db.ledger, 2)
+  T.eq(db.total.deaths, 2)
+end)
+
+T.test("migrate_dedupe_tolerates_missing_records", function()
+  local db = ns.Store.migrate({ version = 1, total = { kills = 0, deaths = 0 },
+    ledger = { { t = 1, kind = "death", guid = "Gone" }, { t = 2, kind = "death", guid = "Gone" } } })
+  T.eq(#db.ledger, 1)
+  T.eq(db.total.deaths, 0)
 end)

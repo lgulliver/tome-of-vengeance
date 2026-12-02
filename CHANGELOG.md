@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed deaths counting twice when the client fires its death event twice; existing doubled deaths are removed once on load where the ledger still records them.
 - Add persistent guild grudges from outing deaths, cleared by confirmed own kills inside or outside outings. Sync signed grudge/revenge records over the existing home-group outing transport with jitter, gossip suppression, replay rejection and retries; seal saved state independently of personal records and outing scores.
 - Add red banner nameplate markers below personal killer/nemesis precedence, creation and revenge toasts, and an Outing Grudges view showing open targets and the last 20 avenged entries. Bound open grudges to 50 and revenge tombstones to 200.
 - Cover grudge merges, signatures, payload limits, caps, tombstones, reload integrity, event wiring, sync rate, missing APIs, UI and Forever-style honour confirmation. Count executed smoke profiles dynamically.

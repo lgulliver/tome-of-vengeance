@@ -3,7 +3,7 @@ local _, ns = ...
 local Store = {}
 
 Store.DEFAULTS = {
-  version = 1,
+  version = 2,
   settings = {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
@@ -29,10 +29,46 @@ local function fillMissing(target, defaults)
   end
 end
 
+-- Version 1 counted one death per PLAYER_DEAD event, and the client can fire it
+-- twice per death. The ledger still holds the evidence for the latest events.
+local DUPLICATE_WINDOW = 5
+
+local function lower(counts, field)
+  if counts and type(counts[field]) == "number" and counts[field] > 0 then counts[field] = counts[field] - 1 end
+end
+
+local function dropDuplicateDeaths(db)
+  local kept, lastDeath = {}, {}
+  for _, event in ipairs(db.ledger) do
+    local previous = event.kind == "death" and lastDeath[event.guid]
+    if previous and type(event.t) == "number" and type(previous.t) == "number"
+      and event.t - previous.t <= DUPLICATE_WINDOW then
+      lower(db.total, "deaths")
+      local rec = db.players[event.guid]
+      if rec then
+        lower(rec, "deaths")
+        lower(rec.ctx and rec.ctx[event.ctxKind], "d")
+        -- The ledger doesn't say which character died; only fix an unambiguous one.
+        local only, count = nil, 0
+        for _, char in pairs(rec.chars or {}) do only, count = char, count + 1 end
+        if count == 1 then lower(only, "d") end
+        lower(rec.raceFile and db.races[rec.raceFile], "deaths")
+        lower(rec.classFile and db.classes[rec.classFile], "deaths")
+      end
+    else
+      kept[#kept + 1] = event
+      if event.kind == "death" then lastDeath[event.guid] = event end
+    end
+  end
+  db.ledger = kept
+end
+
 function Store.migrate(db)
   db = db or {}
+  local version = db.version
   fillMissing(db, Store.DEFAULTS)
-  db.version = 1
+  if version ~= nil and version < 2 then dropDuplicateDeaths(db) end
+  db.version = 2
   return db
 end
 

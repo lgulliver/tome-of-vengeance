@@ -59,7 +59,7 @@ for _, retail in ipairs({ true, false }) do
   check(not env.TomeOfVengeanceDB, "unrelated addon ignored")
   env.fire("ADDON_LOADED", "TomeOfVengeance")
   local db = env.TomeOfVengeanceDB
-  check(db.version == 1 and ns.App.db == db, "database initialised")
+  check(db.version == 2 and ns.App.db == db, "database initialised")
   env.fire("PLAYER_LOGIN")
   check(db.factionsSeen.Horde, "login faction")
   check(ns.Compat.isRetail() == retail, "flavour")
