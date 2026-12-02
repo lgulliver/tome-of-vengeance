@@ -195,11 +195,9 @@ function O.receive(state, msg, sender, auth, now, senderAuth)
     or msg.sig ~= signature(msg, sender) then return end
   if (msg.kind == "S" or msg.kind == "T")
     and (msg.startedAt > now + 300 or msg.startedAt < now - 43200) then return end
-  if msg.kind == "T" and state.id ~= msg.id then
-    local starter = identity(msg.id)
-    local starterAuth = senderAuth and senderAuth(starter)
-    if starter ~= sender and not (starterAuth and starterAuth.guild and starterAuth.leader) then return end
-  end
+  -- An unknown outing can only be adopted from its starter while they lead:
+  -- a START, or the starter's own TALLY (late joiners who missed the START).
+  if msg.kind == "T" and state.id ~= msg.id and (identity(msg.id) ~= sender or not auth.leader) then return end
   local previous = state.id == msg.id and state.members and state.members[sender]
   local sequence = state.id == msg.id and state.sequences and state.sequences[sender]
   if sequence and msg.seq <= sequence then return end
@@ -258,7 +256,10 @@ function O.credit(state, field, killer)
 end
 
 function O.tick(state, now)
-  if O.isActive(state) and now - (state.lastOther or state.startedAt) >= O.TIMEOUT then
+  -- Saves from older versions lack lastOther; start the inactivity clock now
+  -- rather than ending a long-running outing on the first tick after loading.
+  if O.isActive(state) and state.lastOther == nil then state.lastOther = now end
+  if O.isActive(state) and now - state.lastOther >= O.TIMEOUT then
     finish(state, now)
     return "ended"
   end

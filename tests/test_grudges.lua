@@ -222,3 +222,14 @@ T.test("review_avenge_time_check_uses_signed_avengedAt", function()
   msg.at = 100
   T.eq(G.receive(G.new(), msg, "Bob-Home", auth, true, 100), nil)
 end)
+
+T.test("rereview_future_timestamps_are_clamped_to_now", function()
+  local s = G.new()
+  -- Avenge claimed 290 s in the future must not suppress a real grudge made after now.
+  T.eq(G.receive(s, packet("A", 1, nil, { avengedAt = 390 }), "Bob-Home", auth, true, 100), "avenged")
+  T.eq(G.receive(s, packet("G", 2, nil, { createdAt = 150, at = 150 }), "Bob-Home", auth, true, 150), "created")
+  -- Grudge claimed in the future can still be avenged now.
+  local t = G.new()
+  G.receive(t, packet("G", 1, nil, { createdAt = 100, at = 390 }), "Bob-Home", auth, true, 100)
+  T.ok(G.avenge(t, "E1", "Amy-Home", 101), "future-dated grudge is avengeable")
+end)

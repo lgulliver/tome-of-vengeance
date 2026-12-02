@@ -153,6 +153,10 @@ function G.receive(state, msg, sender, auth, active, now)
   for _, at in ipairs({ msg.createdAt, msg.kind == "G" and msg.at or msg.avengedAt }) do
     if at > now + 300 or at < now - 30 * 86400 then return end
   end
+  -- Future skew is tolerated for clocks, never stored: a future time would block
+  -- new grudges or avenging until it passed. createdAt stays as signed (it keys).
+  if msg.at then msg.at = math.min(msg.at, now) end
+  if msg.avengedAt then msg.avengedAt = math.min(msg.avengedAt, now) end
   sender = senderName(sender)
   if msg.seq <= (state.sequences[sender] or -1) then return end
   state.sequences[sender] = msg.seq
