@@ -6,6 +6,7 @@ local C = ns.Compat
 local frame = CreateFrame("Frame")
 local combat, sightings, cleuRegistered = nil, {}, false
 local names, purgedAt = {}, 0
+local honorKills
 
 function App.announce(anns)
   for _, ann in ipairs(anns or {}) do
@@ -63,6 +64,10 @@ local function recapDeath(retry)
   if retry and C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(recapDeath, false) end) end
 end
 
+local function credit(held)
+  App.announce(ns.Record.kill(App.db, held.who, held.ctx))
+end
+
 local function handle(event, ...)
   if event == "ADDON_LOADED" then
     if ... ~= addon or App.db then return end
@@ -77,6 +82,7 @@ local function handle(event, ...)
   if not App.db then return end
   if event == "PLAYER_LOGIN" then
     combat.playerGUID = C.playerGUID()
+    honorKills = C.honorableKills()
     local faction = C.context().faction
     if faction then App.db.factionsSeen[faction] = true end
   elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
@@ -127,7 +133,18 @@ local function handle(event, ...)
     -- A long fight against our target outlasts its first sighting.
     if UnitGUID and guid == UnitGUID("target") then unitSight("target") end
     local result = ns.CombatLog.onUnitDied(combat, guid, clock())
-    if result then App.announce(ns.Record.kill(App.db, C.who(guid, result.who.name), C.context())) end
+    if not result then return end
+    local kill = { who = C.who(guid, result.who.name), ctx = C.context() }
+    honorKills = honorKills or C.honorableKills()
+    if not honorKills then return credit(kill) end
+    local confirmed = ns.CombatLog.holdKill(combat, kill, clock())
+    if confirmed then credit(confirmed) end
+  elseif event == "PLAYER_PVP_KILLS_CHANGED" then
+    local kills = C.honorableKills()
+    if not kills then return end
+    local gained = honorKills and math.max(kills - honorKills, 0) or 0
+    honorKills = kills
+    for _, confirmed in ipairs(ns.CombatLog.honorableKills(combat, gained, clock())) do credit(confirmed) end
   elseif event == "DUEL_REQUESTED" then
     ns.CombatLog.setDuel(combat, short((...)))
   elseif event == "DUEL_FINISHED" then
@@ -151,7 +168,10 @@ for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "COMBAT_LOG_EVENT_UNFIL
     cleuRegistered = pcall(frame.RegisterEvent, frame, event)
   end
 end
-if not cleuRegistered then pcall(frame.RegisterEvent, frame, "UNIT_DIED") end
+if not cleuRegistered then
+  pcall(frame.RegisterEvent, frame, "UNIT_DIED")
+  pcall(frame.RegisterEvent, frame, "PLAYER_PVP_KILLS_CHANGED")
+end
 
 -- No event names the opponent when we issue the challenge ourselves.
 if hooksecurefunc and StartDuel then

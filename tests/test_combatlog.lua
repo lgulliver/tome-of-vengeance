@@ -211,6 +211,39 @@ T.test("unit_died_self_duel_and_secret_ignored", function()
   T.eq(ns.CombatLog.onUnitDied(s, nil, 2), nil)
 end)
 
+local KILL = { kind = "kill", who = { guid = "E1", name = "Enemy" } }
+local KILL2 = { kind = "kill", who = { guid = "E2", name = "Other" } }
+
+T.test("held_kill_confirmed_by_later_tick", function()
+  local s = state()
+  T.eq(ns.CombatLog.holdKill(s, KILL, 10), nil)
+  T.eq(ns.CombatLog.honorableKills(s, 1, 10.1), { KILL })
+  T.eq(ns.CombatLog.honorableKills(s, 1, 10.2), {})
+end)
+
+T.test("tick_before_death_confirms_kill", function()
+  local s = state()
+  T.eq(ns.CombatLog.honorableKills(s, 1, 10), {})
+  T.eq(ns.CombatLog.holdKill(s, KILL, 10.1), KILL)
+  T.eq(ns.CombatLog.holdKill(s, KILL2, 10.2), nil)
+end)
+
+T.test("unconfirmed_kill_and_stale_tick_expire", function()
+  local s = state()
+  ns.CombatLog.holdKill(s, KILL, 10)
+  T.eq(ns.CombatLog.honorableKills(s, 1, 13), {})
+  T.eq(ns.CombatLog.holdKill(s, KILL2, 16), nil)
+end)
+
+T.test("multi_tick_confirms_kills_in_order", function()
+  local s = state()
+  ns.CombatLog.holdKill(s, KILL, 10)
+  ns.CombatLog.holdKill(s, KILL2, 10.1)
+  T.eq(ns.CombatLog.honorableKills(s, 1, 10.2), { KILL })
+  T.eq(ns.CombatLog.honorableKills(s, 3, 10.3), { KILL2 })
+  T.eq(ns.CombatLog.holdKill(s, KILL, 10.4), KILL)
+end)
+
 T.test("recap_last_hostile_player_is_killer", function()
   local s = state()
   ns.CombatLog.handle(s, mk("SWING_DAMAGE", "OLD", ENEMY, "ME", 0x511), 1)

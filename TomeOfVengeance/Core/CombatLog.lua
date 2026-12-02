@@ -19,6 +19,7 @@ function CombatLog.new(opts)
     playerGUID = opts.playerGUID, isSecret = opts.isSecret,
     attribution = ns.Attribution.new(opts.window),
     engageWindow = opts.engageWindow or 15, engaged = {},
+    confirmWindow = opts.confirmWindow or 2, heldKills = {}, spareTicks = {},
   }
 end
 
@@ -76,6 +77,31 @@ function CombatLog.onUnitDied(state, guid, clock)
   if not entry or clock - entry.clock > state.engageWindow then return end
   if entry.name and entry.name == state.duel then return end
   return { kind = "kill", who = { guid = guid, name = entry.name } }
+end
+
+-- An engaged enemy can die to someone else, so a kill only counts once the
+-- honorable-kill counter ticks. The tick usually follows the death closely.
+local function expire(state, clock)
+  for _, list in ipairs({ state.heldKills, state.spareTicks }) do
+    while list[1] and clock - list[1].clock > state.confirmWindow do table.remove(list, 1) end
+  end
+end
+
+function CombatLog.holdKill(state, result, clock)
+  expire(state, clock)
+  if table.remove(state.spareTicks, 1) then return result end
+  state.heldKills[#state.heldKills + 1] = { result = result, clock = clock }
+end
+
+function CombatLog.honorableKills(state, count, clock)
+  expire(state, clock)
+  local confirmed = {}
+  for _ = 1, count do
+    local held = table.remove(state.heldKills, 1)
+    if held then confirmed[#confirmed + 1] = held.result
+    else state.spareTicks[#state.spareTicks + 1] = { clock = clock } end
+  end
+  return confirmed
 end
 
 -- Death recap events carry combat-log fields even where the combat log itself is restricted.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Midnight-engine clients, an engaged enemy's death only counts as a kill once your honorable-kill count rises, so foes who die to someone else without you earning credit are no longer recorded. Kills that award no honor are not recorded.
+
 - Release packaging only: releases now publish to Wago as well as CurseForge and GitHub. No addon changes.
 
 ## 0.1.2

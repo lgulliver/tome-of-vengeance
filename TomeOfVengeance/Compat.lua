@@ -32,6 +32,13 @@ function Compat.isSecret(value)
   return issecretvalue and issecretvalue(value) or false
 end
 
+-- Session honorable kills; nil where the client lacks or hides the counter.
+function Compat.honorableKills()
+  if not GetPVPSessionStats then return end
+  local ok, kills = pcall(GetPVPSessionStats)
+  if ok and not Compat.isSecret(kills) and type(kills) == "number" then return kills end
+end
+
 function Compat.who(guid, fallbackName)
   local who = { guid = guid }
   if fallbackName then

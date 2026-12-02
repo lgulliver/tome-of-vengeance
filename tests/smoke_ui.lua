@@ -331,6 +331,22 @@ do
   check(db.total.kills == 1, "one kill per engagement")
   env.UnitGUID = unitGUID
 
+  -- With the honorable-kill counter, a death only counts once it ticks.
+  local sessionKills = 4
+  env.GetPVPSessionStats = function() return sessionKills, 0 end
+  env.fire("PLAYER_TARGET_CHANGED")
+  env.fire("UNIT_DIED", "E1")
+  check(db.total.kills == 1, "kill held until the counter ticks")
+  sessionKills = 5
+  env.fire("PLAYER_PVP_KILLS_CHANGED")
+  env.fire("PLAYER_PVP_KILLS_CHANGED")
+  check(db.total.kills == 2 and db.players.E1.kills == 2, "counter tick confirms one kill")
+  env.fire("PLAYER_TARGET_CHANGED")
+  env.fire("UNIT_DIED", "E1")
+  env.fire("PLAYER_PVP_KILLS_CHANGED")
+  check(db.total.kills == 2, "death without a tick is not a kill")
+  env.GetPVPSessionStats = nil
+
   -- Deaths: killer read from the death recap.
   env.GetDeathRecapLink = function() return "|cff71d5ff|Hdeath:18|h[You died.]|h" end
   local recapId
