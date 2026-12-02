@@ -3,9 +3,13 @@
 ## Notes: Remember every foe you've slain and every foe who slew you.
 ## SavedVariables: TomeOfVengeanceDB
 ## Version: 0.1.3
+## OptionalDeps: LibSharedMedia-3.0
 ## AddonCompartmentFunc: TomeOfVengeance_OnCompartmentClick
 
-# Data files precede Core files as they are implemented.
+Libs/LibStub/LibStub.lua
+Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua
+Libs/LibSharedMedia-3.0/LibSharedMedia-3.0.lua
+
 Data/Races.lua
 Data/Classes.lua
 Data/Titles.lua

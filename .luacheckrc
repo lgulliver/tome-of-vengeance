@@ -19,7 +19,7 @@ read_globals = {
   "GetBuildInfo", "UnitGUID", "UnitName", "GetRealmName", "UnitFactionGroup",
   "GetPlayerInfoByGUID", "UnitIsVisible", "UnitLevel", "GetGuildInfo", "IsInInstance",
   "GetRealZoneText", "GetSubZoneText", "time", "GetTime", "issecretvalue",
-  "PlaySound", "SOUNDKIT", "CreateFrame", "Ambiguate", "UnitIsPlayer", "UnitCanAttack",
+  "PlaySoundFile", "C_UIFileAsset", "LibStub", "PlaySound", "SOUNDKIT", "CreateFrame", "Ambiguate", "UnitIsPlayer", "UnitCanAttack",
   "CombatLogGetCurrentEventInfo", "StaticPopup_Show", "hooksecurefunc", "StartDuel", "C_Secrets", "C_DeathRecap", "GetDeathRecapLink", "C_Timer",
   "UISpecialFrames", "RAID_CLASS_COLORS", "C_CreatureInfo", "LOCALIZED_CLASS_NAMES_MALE",
   "Settings", "Minimap", "GameTooltip", "GetCursorPosition", "date",

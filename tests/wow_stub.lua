@@ -1,4 +1,10 @@
 local env = setmetatable({}, { __index = _G })
+env._G = env
+env.C_UIFileAsset = { IsKnownFile = function() return true end }
+env.strmatch = string.match
+env.GetLocale = function() return "enUS" end
+env.securecallfunction = function(fn, ...) return fn(...) end
+env.getfenv = function(level) if level == 0 then return env end return getfenv(level) end
 env.frames, env.messages, env.sounds = {}, {}, {}
 -- Forever exposes bit operations without LuaJIT's tobit helper.
 env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
@@ -264,7 +270,9 @@ end
 env.openMenu = function(frame)
   frame._items = {}
   if frame._generator then
-    frame._generator(frame, { CreateRadio = function(_, label, selected, choose)
+    frame._generator(frame, { CreateTitle = function(_, label)
+      table.insert(frame._items, { text = label, isTitle = true })
+    end, CreateRadio = function(_, label, selected, choose)
       table.insert(frame._items, { text = label, checked = selected(), func = choose })
     end })
   elseif frame._initialize then

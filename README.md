@@ -120,3 +120,38 @@ Classic and Forever show races from opposing factions the account has played, pl
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for checks, packaging and release configuration. Released under the [MIT licence](LICENSE).
+
+## Custom sounds
+
+Open `/tov settings` to choose and preview unlock, title, nemesis and spree sounds.
+Existing built-in choices remain saved. Each picker offers **Built-in**, **Custom**
+and **Installed packs** groups when available; clients without dropdown support
+cycle through the same choices.
+
+Create `Interface/AddOns/TomeOfVengeance_CustomSounds/` beside the main addon and
+place `custom1.ogg` through `custom5.ogg` there. No TOC is needed. This separate
+folder survives main-addon updates. Use clips at most 5 seconds long that you
+have rights to use. Fully exit and restart the client after adding or changing
+files; `/reload` is insufficient. Where the client can check file existence,
+only existing slots appear; otherwise all five appear. **Play** shows an inline
+missing-file hint if a custom clip cannot play. Playback uses the Master channel.
+Clients without `PlaySoundFile` offer built-in sounds only.
+
+## Sound packs
+
+Separate sound-pack addons register `.ogg` or `.mp3` files with LibSharedMedia-3.0
+and appear under **Installed packs**. Install packs beside TomeOfVengeance, fully
+restart the client, then choose and preview a clip in settings. New sound
+registrations refresh the pickers. If a selected pack name disappears, that alert
+uses its default built-in sound; its saved selection is retained for reinstall.
+Missing LibSharedMedia leaves built-in and supported custom-slot sounds usable.
+
+Copy [the example pack](tools/TomeOfVengeance_SoundPack_Example/README.md) to create
+a pack. It contains placeholder filenames, no audio. Only distribute clips you
+own or have permission to redistribute, and keep clips at most 5 seconds long.
+Example tools are excluded from release zips.
+
+Embedded LibSharedMedia-3.0 is LGPL-2.1 and shipped as a separate, unmodified
+library; LibStub and CallbackHandler have their own licenses. See
+[Libs/NOTICE.md](TomeOfVengeance/Libs/NOTICE.md) for versions, sources and license
+information. Tome of Vengeance's own code remains MIT licensed.

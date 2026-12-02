@@ -578,12 +578,12 @@ do
   print("PASS smoke Outing comms")
 end
 
-local function loadAddon(env)
+local function loadAddon(env, noLibraries)
   local ns = {}
   local toc = assert(io.open("TomeOfVengeance/TomeOfVengeance.toc"))
   for line in toc:lines() do
     line = line:gsub("\r", ""):match("^%s*(.-)%s*$")
-    if line ~= "" and line:sub(1, 1) ~= "#" then
+    if line ~= "" and line:sub(1, 1) ~= "#" and not (noLibraries and line:match("^Libs/")) then
       setfenv(assert(loadfile("TomeOfVengeance/" .. line:gsub("\\", "/"))), env)("TomeOfVengeance", ns)
     end
   end
@@ -1597,7 +1597,7 @@ do
   local ns = loadAddon(env)
   strictCalls(env)
   env.homeGroup, env.homeRaid = true, true
-  env.roster = { { name = "Hero", guild = true }, { name = "Bob", guild = true } }
+  env.roster = { { name = "Hero", guild = true }, { name = "Bob", guild = true, leader = true } }
   local anns = {}
   ns.UI.Toast.show = function(ann) if ann.kind == "spree" then anns[#anns + 1] = ann end end
   local function receive(k, d, streak, best, seq)
@@ -1744,7 +1744,8 @@ do
   end)
   regression("missing bit CLEU path remains safe", function()
     local env = dofile("tests/wow_stub.lua"); env.bit = false
-    local ns = loadAddon(env); strictCalls(env)
+    -- Optional vendored LSM requires bit; exercise addon fallback without libraries.
+    local ns = loadAddon(env, true); strictCalls(env)
     env.cleu = { 0, "SPELL_CAST_SUCCESS", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
     env.fire("COMBAT_LOG_EVENT_UNFILTERED")
     check(ns.App.db.total.kills == 0, "cast credited")
@@ -1752,6 +1753,107 @@ do
   for _, err in ipairs(failures) do output("FAIL review smoke " .. err) end
   check(#failures == 0, #failures .. " review smoke failures")
   print("PASS smoke review regressions")
+end
+
+
+for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "no-libstub" }) do
+  local env = dofile("tests/wow_stub.lua")
+  if mode == "modern" then env.modernControls() end
+  if mode == "cycle" then env.UIDropDownMenu_Initialize = nil end
+  local files, plays, willPlay = {}, {}, true
+  files["Interface\\AddOns\\TomeOfVengeance_CustomSounds\\custom2.ogg"] = true
+  env.C_UIFileAsset = { IsKnownFile = function(path) return files[path] or path:find("TestPack", 1, true) ~= nil end }
+  if mode == "no-file-api" then env.C_UIFileAsset = nil end
+  env.PlaySoundFile = function(path, channel) plays[#plays + 1] = { path, channel }; return willPlay end
+  if mode == "no-lsm" then env.LibStub = function() return nil end end
+  local ns = loadAddon(env, mode == "no-lsm" or mode == "no-libstub" or mode == "no-file-api")
+  local lsm = env.LibStub and env.LibStub("LibSharedMedia-3.0", true)
+  if lsm then lsm:Register("sound", "ToV: Test - Clip", "Interface\\AddOns\\TestPack\\clip.ogg") end
+  ns.UI.Book.open("settings")
+  local book = env.TomeOfVengeanceBook
+  for _, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
+    local pair = book.rightPage.sounds[kind]
+    if mode ~= "cycle" then
+      local items = env.openMenu(pair.select)
+      local found, groups = {}, {}
+      for _, item in ipairs(items) do
+        if item.isTitle then groups[item.text] = true else found[item.text] = item end
+      end
+      check(groups["Built-in"] and groups["Custom"], mode .. " sound groups")
+      check(found["Custom 2"] and (mode == "no-file-api" or not found["Custom 1"]), mode .. " known-file filtering")
+      check((found["Custom 5"] ~= nil) == (mode == "no-file-api"), mode .. " all slots without file API")
+      check(not found.None, mode .. " excludes LSM None")
+      check((groups["Installed packs"] ~= nil) == (lsm ~= nil), mode .. " optional LSM group")
+      found["Custom 2"].func()
+    else
+      for _ = 1, #ns.Data.Sounds.LIST[kind] do pair.select:Click() end
+    end
+    check(ns.App.db.settings.sounds[kind].slot == 2, mode .. " saves custom slot")
+    pair.play:Click()
+    check(plays[#plays][1] == "Interface\\AddOns\\TomeOfVengeance_CustomSounds\\custom2.ogg" and plays[#plays][2] == "Master", "custom preview path")
+    willPlay = false; pair.play:Click()
+    check(pair.hint:GetText() == "custom2.ogg not found in TomeOfVengeance_CustomSounds", "inline missing-file hint")
+    willPlay = true; pair.play:Click(); check(pair.hint:GetText() == "", "successful preview clears hint")
+  end
+  if lsm then
+    local refreshes = 0
+    book.rightPage.sounds.title.select.GenerateMenu = function() refreshes = refreshes + 1 end
+    lsm:Register("sound", "ToV: Late", "Interface\\AddOns\\TestPack\\late.mp3")
+    check(refreshes == 1, "LSM registration refreshes existing control once")
+    local picker = book.rightPage.sounds.title.select
+    if mode ~= "cycle" then
+      local found
+      for _, item in ipairs(env.openMenu(picker)) do if item.text == "ToV: Late" then found = item end end
+      check(found, "registration refreshes existing picker"); found.func()
+    else
+      for _ = 1, #lsm:List("sound") + 5 do
+        picker:Click()
+        if ns.App.db.settings.sounds.title.name == "ToV: Late" then break end
+      end
+    end
+    book.rightPage.sounds.title.play:Click(); check(plays[#plays][1] == "Interface\\AddOns\\TestPack\\late.mp3", "LSM preview resolves name")
+    lsm.MediaTable.sound["ToV: Late"] = nil
+    lsm:SetGlobal("sound", "ToV: Test - Clip")
+    local soundCount = #env.sounds
+    ns.Compat.playSound(ns.Data.Sounds.forKind("title", ns.App.db.settings))
+    check(#env.sounds == soundCount + 1, "disappearing name falls back even with LSM global override")
+    check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT.PVP_THROUGH_QUEUE or 8959), "disappearing LSM name uses title default")
+    lsm:SetGlobal("sound", nil)
+  end
+  for _, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
+    ns.App.db.settings.sounds[kind] = { kind = "lsm", name = "ToV: Missing" }
+    ns.Compat.playSound(ns.Data.Sounds.forKind(kind, ns.App.db.settings))
+    local key = ns.Data.Sounds.LIST[kind][1].key
+    check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT[key] or 8959), mode .. " missing pack uses kind default")
+  end
+  -- API references are captured at file load, even if globals later change.
+  env.PlaySoundFile = function() error("replaced file API") end
+  env.C_UIFileAsset = nil
+  env.LibStub = function() error("replaced LibStub") end
+  local before = #plays
+  ns.App.db.settings.sounds.title = { kind = "custom", slot = 2 }
+  book.rightPage.sounds.title.play:Click()
+  check(#plays == before + 1, "cached file playback API")
+  local controls = book.rightPage.controls
+  local opacity = controls.outingBoardOpacity
+  local scale = controls.outingBoardScale
+  if mode == "modern" then opacity, scale = opacity:GetParent(), scale:GetParent() end
+  local opacityY = select(5, opacity:GetPoint())
+  local scaleY = select(5, scale:GetPoint())
+  check(opacityY ~= scaleY, "sound hints leave distinct board slider rows")
+  print("PASS smoke custom sounds " .. mode)
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env, true)
+  check(#ns.Compat.soundChoices("title") == 2, "no PlaySoundFile lists built-ins only")
+  for _, value in ipairs({ { kind = "custom", slot = 1 }, { kind = "lsm", name = "Gone" } }) do
+    ns.App.db.settings.sounds.title = value
+    check(pcall(function() ns.Compat.playSound(ns.Data.Sounds.forKind("title", ns.App.db.settings)) end), "missing playback API is safe")
+    check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT.PVP_THROUGH_QUEUE or 8959), "missing playback API uses title default")
+  end
+  print("PASS smoke custom sounds no PlaySoundFile")
 end
 
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

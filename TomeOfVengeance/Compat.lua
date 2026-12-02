@@ -23,6 +23,11 @@ local GetSubZoneText = GetSubZoneText
 local time = time
 local GetTime = GetTime
 local issecretvalue = issecretvalue
+local PlaySoundFile = PlaySoundFile
+local C_UIFileAsset = C_UIFileAsset
+local IsKnownFile = C_UIFileAsset and C_UIFileAsset.IsKnownFile
+local LibStub = LibStub
+local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
 local PlaySound = PlaySound
 local SOUNDKIT = SOUNDKIT
 local CombatLogGetCurrentEventInfo = CombatLogGetCurrentEventInfo
@@ -117,10 +122,55 @@ function Compat.context()
   }
 end
 
-function Compat.playSound(key)
-  pcall(function()
+function Compat.soundChoices(kind)
+  local choices = {}
+  for _, entry in ipairs(ns.Data.Sounds.LIST[kind] or ns.Data.Sounds.LIST.nemesis) do
+    choices[#choices + 1] = { key = entry.key, label = entry.label, group = "Built-in" }
+  end
+  if not PlaySoundFile then return choices end
+  for slot = 1, 5 do
+    if not IsKnownFile or IsKnownFile(ns.Data.Sounds.customPath(slot)) then
+      choices[#choices + 1] = { key = { kind = "custom", slot = slot }, label = "Custom " .. slot, group = "Custom" }
+    end
+  end
+  if LSM then
+    for _, name in ipairs(LSM:List("sound")) do
+      if name ~= "None" then
+        choices[#choices + 1] = { key = { kind = "lsm", name = name }, label = name, group = "Installed packs" }
+      end
+    end
+  end
+  return choices
+end
+
+function Compat.watchSounds(owner, refresh)
+  if LSM then
+    LSM.RegisterCallback(owner, "LibSharedMedia_Registered", function(_, mediaType)
+      if mediaType == "sound" then refresh() end
+    end)
+  end
+end
+
+function Compat.playSound(value, fallback)
+  local key, path = value
+  if type(value) == "table" then
+    key = fallback or "RAID_WARNING"
+    if value.kind == "custom" then path = ns.Data.Sounds.customPath(value.slot)
+    elseif value.kind == "lsm" and LSM and LSM:IsValid("sound", value.name) then
+      path = LSM:Fetch("sound", value.name, true)
+    end
+  end
+  if path and PlaySoundFile then
+    local ok, played = pcall(PlaySoundFile, path, "Master")
+    if ok and played then return true end
+    if value.kind == "custom" then
+      return false, "custom" .. value.slot .. ".ogg not found in TomeOfVengeance_CustomSounds"
+    end
+  end
+  local ok = pcall(function()
     if PlaySound then PlaySound(SOUNDKIT and SOUNDKIT[key] or 8959, "Master") end
   end)
+  return ok
 end
 
 local function home() return LE_PARTY_CATEGORY_HOME or 1 end

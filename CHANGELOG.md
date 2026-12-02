@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add five external custom sound slots and optional LibSharedMedia sound-pack choices for all four alert pickers. Filter known files, preview missing-file hints, refresh registered sounds, and fall back to each alert's built-in default when a pack is missing. Preserve existing saved sound keys.
+- Load unmodified embedded libraries before addon files, document their licenses, and add a source-only sound-pack template without audio. Verify all five release archives include complete Libs and exclude tools.
+
 - Fix outing join authority, timestamp bounds, equal-sequence replays and reset; seal the whole outing including sprees, replay state and ended IDs, bounded to 20. Retain authenticated local fields when upgrading older seals.
 - Cache scoring, time, identity, detection and authorisation APIs at load; preserve recorded kill/death credit before isolated UI refreshes.
 - Bound grudge timestamps, gossip and recent tombstone sync; throttle seals and sender alerts, preserve monotonic sequences through resets, and converge revenge across independently created grudges. Speed up arithmetic FNV-1a without changing output.

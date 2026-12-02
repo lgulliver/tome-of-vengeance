@@ -2,6 +2,7 @@ local _, ns = ...
 
 local Theme = ns.UI.Theme
 local W = {}
+local PlaySoundFile = PlaySoundFile
 local function region(parent, kind) return ns.UI.Book.region(parent, kind) end
 local function text(parent, value, y, size, color) return ns.UI.Book.text(parent, value, y, size, color) end
 
@@ -92,9 +93,11 @@ function W.slider(host, value, low, high, changed)
 end
 
 function W.soundPicker(host, kind, y)
-  local list = ns.Data.Sounds.LIST[kind]
-  local function selected() return ns.Data.Sounds.forKind(kind, ns.App.db.settings) end
+  local Sounds = ns.Data.Sounds
+  local function choices() return ns.Compat.soundChoices(kind) end
+  local function selected() return Sounds.forKind(kind, ns.App.db.settings) end
   local function choose(key) ns.App.db.settings.sounds[kind] = key end
+  local function checked(key) return Sounds.same(selected(), key) end
   local control
   if MenuUtil and type(MenuUtil.CreateRadio) == "function" then
     control = ns.UI.Book.tryRegion(host, "DropdownButton", "WowStyle1DropdownTemplate")
@@ -104,8 +107,11 @@ function W.soundPicker(host, kind, y)
         local ok = pcall(function()
           control:SetupMenu(function(_, root)
             if type(root.CreateRadio) ~= "function" then menuReady = false; return end
-            for _, entry in ipairs(list) do
-              root:CreateRadio(entry.label, function() return selected() == entry.key end,
+            local group
+            for _, entry in ipairs(choices()) do
+              if PlaySoundFile and group ~= entry.group and root.CreateTitle then root:CreateTitle(entry.group) end
+              group = entry.group
+              root:CreateRadio(entry.label, function() return checked(entry.key) end,
                 function() choose(entry.key) end)
             end
           end)
@@ -119,8 +125,13 @@ function W.soundPicker(host, kind, y)
     control = ns.UI.Book.tryRegion(host, "Frame", "UIDropDownMenuTemplate")
     if control then
       UIDropDownMenu_Initialize(control, function(_, level)
-        for _, entry in ipairs(list) do
-          UIDropDownMenu_AddButton({ text = entry.label, value = entry.key, checked = selected() == entry.key,
+        local group
+        for _, entry in ipairs(choices()) do
+          if PlaySoundFile and group ~= entry.group then
+            UIDropDownMenu_AddButton({ text = entry.group, isTitle = true, notCheckable = true }, level)
+          end
+          group = entry.group
+          UIDropDownMenu_AddButton({ text = entry.label, value = entry.key, checked = checked(entry.key),
             func = function()
               choose(entry.key)
               UIDropDownMenu_SetSelectedValue(control, entry.key)
@@ -133,8 +144,8 @@ function W.soundPicker(host, kind, y)
   end
   if not control then
     control = W.button(host, "", y, function()
-      local index = 1
-      for i, entry in ipairs(list) do if selected() == entry.key then index = i end end
+      local list, index = choices(), 0
+      for i, entry in ipairs(list) do if checked(entry.key) then index = i end end
       local entry = list[index % #list + 1]
       choose(entry.key)
       control.label:SetText(entry.label .. " ›")
@@ -142,15 +153,19 @@ function W.soundPicker(host, kind, y)
   end
   control:SetSize(host:GetWidth() - 114, 28)
   control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
-  for _, entry in ipairs(list) do
-    if entry.key == selected() then
-      if control.label then
-        control.label:SetText(entry.label .. " ›")
-        control.label:SetWidth(control:GetWidth())
-      elseif control.SetDefaultText then control:SetDefaultText(entry.label)
-      else UIDropDownMenu_SetText(control, entry.label) end
-    end
+  local function refresh()
+    local value = selected()
+    local label = type(value) == "table" and (value.name or "Custom " .. value.slot) or value
+    for _, entry in ipairs(choices()) do if checked(entry.key) then label = entry.label end end
+    if control.label then
+      control.label:SetText(label .. " ›")
+      control.label:SetWidth(control:GetWidth())
+    elseif control.SetDefaultText then control:SetDefaultText(label)
+    else UIDropDownMenu_SetText(control, label) end
+    if control.GenerateMenu then control:GenerateMenu() end
   end
+  refresh()
+  ns.Compat.watchSounds(control, refresh)
   if not control.SetupMenu and not control.label and type(UIDropDownMenu_SetWidth) == "function" then
     UIDropDownMenu_SetWidth(control, control:GetWidth() - 50)
   end

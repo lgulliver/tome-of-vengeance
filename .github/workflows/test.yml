@@ -23,6 +23,9 @@ jobs:
       - name: Unit tests
         run: luajit tests/run.lua
 
+      - name: Release archive contents
+        run: bash .github/scripts/test-build-release.sh
+
       - name: CurseForge version matching
         run: bash .github/scripts/test-upload-curseforge.sh
 

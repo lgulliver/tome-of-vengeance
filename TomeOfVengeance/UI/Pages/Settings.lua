@@ -81,25 +81,27 @@ Book.registerSection("settings", {
     W.heading(host, "Sounds & records", 0)
     host.sounds, host.controls = {}, {}
     for i, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
-      local y = -38 - (i - 1) * 66
+      local y = -38 - (i - 1) * 82
       W.heading(host, kind, y)
       local selectButton = W.soundPicker(host, kind, y - 32)
+      local hint = Book.text(host, "", y - 60, 10, Theme.MUTED)
       local play = button(host, "Play", y - 32, function()
-        ns.Compat.playSound(ns.Data.Sounds.forKind(kind, ns.App.db.settings))
+        local _, message = ns.Compat.playSound(ns.Data.Sounds.forKind(kind, ns.App.db.settings))
+        hint:SetText(message or "")
       end)
       play:SetPoint("TOPLEFT", host, "TOPLEFT", host:GetWidth() - 86, y - 32)
       play:SetWidth(74)
       play.label:SetWidth(74)
-      host.sounds[kind] = { select = selectButton, play = play }
+      host.sounds[kind] = { select = selectButton, play = play, hint = hint }
     end
-    W.heading(host, "Floating outing board", -310)
-    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -346, 20, 100)
-    boardSlider(host, db, "outingBoardScale", "Board scale", -410, 70, 150)
-    toggle(host, db, "outingBoardLocked", "Lock position", -474, ns.UI.OutingBoard.refresh)
-    toggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -514, ns.UI.OutingBoard.refresh)
-    host.erase = button(host, "Erase the Tome", -568, function()
+    W.heading(host, "Floating outing board", -374)
+    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -410, 20, 100)
+    boardSlider(host, db, "outingBoardScale", "Board scale", -474, 70, 150)
+    toggle(host, db, "outingBoardLocked", "Lock position", -538, ns.UI.OutingBoard.refresh)
+    toggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -578, ns.UI.OutingBoard.refresh)
+    host.erase = button(host, "Erase the Tome", -632, function()
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end
     end)
-    host:SetHeight(616)
+    host:SetHeight(680)
   end,
 })
