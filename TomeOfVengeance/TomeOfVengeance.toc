@@ -15,6 +15,7 @@ Core/Roster.lua
 Core/Attribution.lua
 Core/CombatLog.lua
 Core/Nemesis.lua
+Core/Guilds.lua
 Core/Titles.lua
 Core/Record.lua
 # Compat.lua, UI files, and TomeOfVengeance.lua follow Core as implemented.
@@ -25,6 +26,7 @@ UI/Book.lua
 UI/Pages/Races.lua
 UI/Pages/Classes.lua
 UI/Pages/Nemeses.lua
+UI/Pages/Guilds.lua
 UI/Pages/Ledger.lua
 UI/Pages/Titles.lua
 UI/Pages/Settings.lua

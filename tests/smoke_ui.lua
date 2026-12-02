@@ -96,8 +96,10 @@ for _, retail in ipairs({ true, false }) do
   end
   local tab1, tab2 = book.tabs[1], book.tabs[2]
   check(tab2._points[1][4] - tab1._points[1][4] == tab1:GetWidth(), "tabs sized to their labels")
-  check(#book.tabs == 6, "six top section links")
-  for _, id in ipairs({ "nemeses", "ledger", "titles", "settings" }) do
+  check(#book.tabs == 7, "seven top section links")
+  local lastTab = book.tabs[#book.tabs]
+  check(lastTab._points[1][4] + lastTab:GetWidth() <= book:GetWidth(), "seventh tab fits book")
+  for _, id in ipairs({ "nemeses", "guilds", "ledger", "titles", "settings" }) do
     Book.open(id)
     check(book.section == id, "section opens: " .. id)
   end
@@ -118,6 +120,38 @@ for _, retail in ipairs({ true, false }) do
     end
     return false
   end
+  local players = db.players
+  db.players = {}
+  Book.open("guilds")
+  check(contains(book.leftPage, "No guilded foes recorded yet."), "empty guild index")
+  db.players = {
+    G1 = { name = "Amy", guild = "Horde Pride", realm = "Silvermoon", kills = 1, deaths = 3,
+      ctx = { world = { k = 1, d = 3 }, battleground = { k = 0, d = 0 }, arena = { k = 0, d = 0 } } },
+    G2 = { name = "Bob", guild = "Horde Pride", realm = "Silvermoon", kills = 2, deaths = 0 },
+  }
+  local guildKey = ns.Guilds.key("Horde Pride", "Silvermoon")
+  Book.open("guilds")
+  local guildRow
+  for _, row in ipairs(book.leftPage.rows) do if row.key == guildKey then guildRow = row end end
+  check(guildRow and contains(guildRow, "Horde Pride   3 / 3"), "guild index totals")
+  check(contains(guildRow, "Silvermoon · 2 met"), "guild index realm and members")
+  guildRow:Click()
+  check(book.section == "guilds" and book.key == guildKey, "guild row opens entry")
+  Book.open("guilds", guildKey)
+  check(book.section == "guilds" and contains(book.rightPage, "Members met"), "guild entry opens")
+  check(contains(book.rightPage, "Slain: 3") and contains(book.rightPage, "Slain by: 3"), "guild entry totals")
+  check(contains(book.rightPage, "World: 1 / 3") and contains(book.rightPage, "Arena: 0 / 0"), "guild contexts")
+  check(contains(book.rightPage, "Bob   2 / 0"), "non-nemesis member text")
+  local memberButton
+  for _, child in ipairs(book.rightPage._children) do
+    if child._kind == "Button" and child:IsShown() and contains(child, "Amy   1 / 3") then memberButton = child end
+  end
+  check(memberButton, "nemesis member linked")
+  memberButton:Click()
+  check(book.section == "nemeses" and book.key == "G1", "member opens nemesis entry")
+  Book.open("guilds", "stale")
+  check(contains(book.rightPage, "Choose a guild to read its tally."), "stale guild prompt")
+  db.players = players
   db.races.Gnome.kills = 211
   db.titles["race:Gnome:10"] = 1000
   Book.open("races", "Gnome")

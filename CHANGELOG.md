@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added Guilds page ranking enemy guilds
+
 ## 0.1.3
 
 - On Midnight-engine clients, an engaged enemy's death only counts as a kill once your honorable-kill count rises, so foes who die to someone else without you earning credit are no longer recorded. Kills that award no honor are not recorded.

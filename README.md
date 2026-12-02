@@ -8,6 +8,7 @@ Remember every enemy player you've slain and every foe who slew you, in an open-
 - Race and class pages that unlock as you slay foes.
 - Milestone titles, unlock toasts and built-in WoW sounds.
 - Nemesis alerts and a recent encounters ledger.
+- Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
 - Parchment pages, a movable book, minimap launcher and settings inside the Tome.
 
 ## Screenshots
@@ -48,6 +49,8 @@ Your killer is the last hostile player to damage you within 12 seconds before de
 Midnight-engine clients (Retail 12.x and Forever) block addons from the combat log, so there kills and deaths come from other sources. A kill is any hostile player you targeted, moused over or saw on a nameplate in the last 15 seconds who then dies, provided your honorable-kill count rises with it. Assists count too, but kills that award no honor do not. Your killer is the last hostile player in Blizzard's death recap.
 
 Enemy records are keyed by GUID. Race and class totals receive credit only once that identity is known; later discovery does not retroactively credit earlier kills or deaths. Account history is shared across characters, with per-character breakdowns. The ledger keeps the latest 200 events.
+
+Guild totals only include foes whose guild was seen. Older history and foes whose guild was never captured are not backfilled.
 
 Classic and Forever show races from opposing factions the account has played, plus playable neutral races. Retail shows all playable races.
 
