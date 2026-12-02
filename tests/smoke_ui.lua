@@ -1796,6 +1796,41 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
     willPlay = true; pair.play:Click(); check(pair.hint:GetText() == "", "successful preview clears hint")
   end
   if lsm then
+    local raw = "|Ttexture|t|cff112233colour|r|Hitem:1|hlink|h\nline"
+    local escaped = "||Ttexture||t||cff112233colour||r||Hitem:1||hlink||h\nline"
+    lsm:Register("sound", raw, "Interface\\AddOns\\TestPack\\hostile.ogg")
+    local pair = book.rightPage.sounds.title
+    local found
+    for _, entry in ipairs(ns.Compat.soundChoices("title")) do
+      if type(entry.key) == "table" and entry.key.name == raw then
+        check(entry.label == escaped, "LSM escape codes rendered literally"); found = true
+      end
+    end
+    check(found, "hostile LSM choice retained")
+    if mode ~= "cycle" then
+      found = false
+      for _, item in ipairs(env.openMenu(pair.select)) do
+        if item.text == escaped then item.func(); found = true end
+      end
+      check(found, "escaped dropdown label selectable")
+    else
+      for _ = 1, #lsm:List("sound") + 7 do
+        pair.select:Click()
+        if ns.App.db.settings.sounds.title.name == raw then break end
+      end
+      check(pair.select.label:GetText() == escaped .. " ›", "cycle label escaped")
+    end
+    check(ns.App.db.settings.sounds.title.name == raw, "raw LSM key stored")
+    pair.play:Click()
+    check(plays[#plays][1] == "Interface\\AddOns\\TestPack\\hostile.ogg", "raw LSM key plays")
+    willPlay = false; pair.play:Click()
+    check(not pair.hint:GetText():find("|T", 1, true), "preview hint contains no raw sound name")
+    willPlay = true
+    lsm.MediaTable.sound[raw] = nil
+    ns.UI.Book.open("settings")
+    pair = book.rightPage.sounds.title
+    local shown = pair.select.label and pair.select.label:GetText() or pair.select._text
+    check(shown and shown:find(escaped, 1, true), "missing LSM selection label escaped")
     local refreshes = 0
     book.rightPage.sounds.title.select.GenerateMenu = function() refreshes = refreshes + 1 end
     lsm:Register("sound", "ToV: Late", "Interface\\AddOns\\TestPack\\late.mp3")

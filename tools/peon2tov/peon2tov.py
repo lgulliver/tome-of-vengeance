@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -31,6 +32,28 @@ def string(value, maximum, required=True):
     return value
 
 
+def display_text(value, maximum, required=True):
+    value = string(value, maximum, required)
+    if re.search(r'[\x00-\x1f\x7f|]', value):
+        raise ValueError('display text contains control characters or pipes')
+    return value
+
+
+class InputLimitError(ValueError):
+    pass
+
+
+def find_ffmpeg(root):
+    os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'
+    executable = shutil.which('ffmpeg')
+    if not executable:
+        raise ValueError('ffmpeg is required to convert .wav files; install it and retry')
+    resolved = Path(executable).resolve()
+    if resolved.is_relative_to(root) or resolved.is_relative_to(Path.cwd().resolve()):
+        raise ValueError('unsafe ffmpeg path inside pack folder or current working directory')
+    return str(resolved)
+
+
 def lua_string(value):
     """One escaping boundary for every manifest-derived Lua string."""
     string(value, 16384, required=False)
@@ -56,15 +79,26 @@ def inside(root, relative):
     return path
 
 
-def read_audio(root, sound):
+def read_audio(root, sound, budget):
     if not isinstance(sound, dict):
         raise ValueError('sound must be an object')
-    label = string(sound.get('label'), 256, required=False)
+    label = display_text(sound.get('label'), 256, required=False)
     path = inside(root, sound.get('file'))
+    if not label.strip():
+        label = display_text(path.stem, 256)
+    if path in budget['paths']:
+        raise ValueError('duplicate resolved source path')
+    budget['paths'].add(path)
+    remaining = 32 * MAX_AUDIO - budget['bytes']
+    if path.stat().st_size > remaining:
+        raise InputLimitError('total input audio exceeds 32 MB')
     ext = path.suffix.lower()
     # Limit the read as well as the file size, including files changed during reading.
     with path.open('rb') as stream:
-        data = stream.read(MAX_AUDIO + 1)
+        data = stream.read(min(MAX_AUDIO, remaining) + 1)
+    budget['bytes'] += len(data)
+    if budget['bytes'] > 32 * MAX_AUDIO:
+        raise InputLimitError('total input audio exceeds 32 MB')
     if len(data) > MAX_AUDIO:
         raise ValueError('audio exceeds 1 MB')
     valid = (ext == '.ogg' and data.startswith(b'OggS') or
@@ -87,7 +121,7 @@ def validate_manifest(manifest):
     name = string(manifest.get('name'), 64)
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name):
         raise ValueError('invalid pack name')
-    string(manifest.get('display_name'), 128)
+    display_text(manifest.get('display_name'), 128)
     if not SEMVER.fullmatch(string(manifest.get('version'), 128)):
         raise ValueError('version must be semver')
     if not isinstance(manifest.get('categories'), dict):
@@ -135,63 +169,67 @@ def convert(pack_dir, output_dir, warn=None):
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError('invalid openpeon.json') from exc
     validate_manifest(manifest)
-    clips = []
-    for category, entry in manifest['categories'].items():
-        if category not in CATEGORIES:
-            warn('ignoring unknown category ' + repr(category))
-            continue
-        if not isinstance(entry, dict) or not isinstance(entry.get('sounds'), list):
-            warn('invalid category ' + category)
-            continue
-        if 'icon' in entry and not isinstance(entry['icon'], str):
-            warn('invalid category icon ' + category)
-            continue
-        for sound in entry['sounds']:
-            try:
-                if len(clips) >= 500:
-                    raise ValueError('500 clip limit reached')
-                label, ext, data = read_audio(root, sound)
-                clips.append((category, label, ext, data))
-            except (ValueError, OSError, RuntimeError) as exc:
-                warn('skipping sound in ' + category + ': ' + str(exc))
-    if not clips:
-        raise ValueError('no usable sounds remain')
-    ffmpeg = shutil.which('ffmpeg') if any(clip[2] == '.wav' for clip in clips) else None
-    if any(clip[2] == '.wav' for clip in clips) and not ffmpeg:
-        raise ValueError('ffmpeg is required to convert .wav files; install it and retry')
     output = Path(output_dir).resolve()
     addon = 'TomeOfVengeance_Peon_' + manifest['name']
     dest = output / addon
     if dest.exists() or dest.is_symlink():
         raise ValueError('destination already exists: ' + str(dest))
-    output.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
     # Stage only validated bytes, never hand ffmpeg an untrusted source path.
-    with tempfile.TemporaryDirectory(prefix='.peon2tov-', dir=output) as temp:
+    with tempfile.TemporaryDirectory(prefix='.peon2tov-', dir=output.parent) as temp:
         stage = Path(temp) / addon
         (stage / 'sounds').mkdir(parents=True)
         categories = {}
-        for index, (category, label, ext, data) in enumerate(clips, 1):
-            filename = '%04d%s' % (index, '.ogg' if ext == '.wav' else ext)
-            target = stage / 'sounds' / filename
-            if ext == '.wav':
-                source = Path(temp) / 'input.wav'
-                source.write_bytes(data)
+        budget = {'paths': set(), 'bytes': 0}
+        attempted, index, ffmpeg = 0, 0, None
+        for category, entry in manifest['categories'].items():
+            if attempted >= 500:
+                break
+            if category not in CATEGORIES:
+                warn('ignoring unknown category ' + repr(category))
+                continue
+            if not isinstance(entry, dict) or not isinstance(entry.get('sounds'), list):
+                warn('invalid category ' + category)
+                continue
+            if 'icon' in entry and not isinstance(entry['icon'], str):
+                warn('invalid category icon ' + category)
+                continue
+            for sound in entry['sounds']:
+                if attempted >= 500:
+                    warn('500 sound entry attempt limit reached; stopping')
+                    break
+                attempted += 1
                 try:
-                    subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-y', '-f', 'wav', '-protocol_whitelist', 'file', '-i', str(source),
-                                    '-map_metadata', '-1', '-vn', '-c:a', 'libvorbis', '-q:a', '5', str(target)],
-                                   check=True, capture_output=True, timeout=60)
-                except (subprocess.SubprocessError, OSError) as exc:
-                    target.unlink(missing_ok=True)
-                    warn('skipping failed wav conversion: ' + str(exc))
+                    label, ext, data = read_audio(root, sound, budget)
+                except InputLimitError:
+                    raise
+                except (ValueError, OSError, RuntimeError) as exc:
+                    warn('skipping sound in ' + category + ': ' + str(exc))
                     continue
-                if target.stat().st_size > MAX_AUDIO or target.read_bytes()[:4] != b'OggS':
-                    target.unlink()
-                    warn('skipping invalid or oversized converted audio')
-                    continue
-            else:
-                target.write_bytes(data)
-            path = 'Interface\\AddOns\\' + addon + '\\sounds\\' + filename
-            categories.setdefault(category, []).append((label, path))
+                if ext == '.wav' and ffmpeg is None:
+                    ffmpeg = find_ffmpeg(root)
+                index += 1
+                filename = '%04d%s' % (index, '.ogg' if ext == '.wav' else ext)
+                target = stage / 'sounds' / filename
+                if ext == '.wav':
+                    source = Path(temp) / 'input.wav'
+                    source.write_bytes(data)
+                    try:
+                        subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-y', '-f', 'wav', '-protocol_whitelist', 'file', '-i', str(source),
+                                        '-map_metadata', '-1', '-vn', '-c:a', 'libvorbis', '-q:a', '5', str(target)],
+                                       check=True, capture_output=True, timeout=60)
+                    except (subprocess.SubprocessError, OSError) as exc:
+                        target.unlink(missing_ok=True)
+                        warn('skipping failed wav conversion: ' + str(exc))
+                        continue
+                    if target.stat().st_size > MAX_AUDIO or target.read_bytes()[:4] != b'OggS':
+                        target.unlink()
+                        warn('skipping invalid or oversized converted audio')
+                        continue
+                else:
+                    target.write_bytes(data)
+                path = 'Interface\\AddOns\\' + addon + '\\sounds\\' + filename
+                categories.setdefault(category, []).append((label, path))
         if not categories:
             raise ValueError('no usable sounds remain after conversion')
         q = lua_string
@@ -228,6 +266,7 @@ def convert(pack_dir, output_dir, warn=None):
                     warn('skipping ' + document + ': ' + str(exc))
         if dest.exists() or dest.is_symlink():
             raise ValueError('destination already exists: ' + str(dest))
+        output.mkdir(parents=True, exist_ok=True)
         stage.rename(dest)
     return dest
 

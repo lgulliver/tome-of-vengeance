@@ -156,6 +156,7 @@ function W.soundPicker(host, kind, y)
   local function refresh()
     local value = selected()
     local label = type(value) == "table" and (value.name or value.pack or "Custom " .. tostring(value.slot)) or value
+    label = ns.Compat.soundDisplayName(label)
     for _, entry in ipairs(choices()) do if checked(entry.key) then label = entry.label end end
     if control.label then
       control.label:SetText(label .. " ›")

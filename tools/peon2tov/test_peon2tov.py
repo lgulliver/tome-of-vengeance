@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import os
+from unittest.mock import patch
 from pathlib import Path
 import shutil
 import subprocess
@@ -134,7 +136,7 @@ class ConverterTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.warnings), 4)
 
     def test_hostile_labels_round_trip_in_lua(self):
-        hostile = '"\' ]] -- \\ \n\r\t\x01\x7f café 雪'
+        hostile = '"\' ]] -- \\ café 雪'
         self.sound()['label'] = hostile
         self.manifest['display_name'] = hostile
         dest = self.convert()
@@ -150,6 +152,90 @@ class ConverterTests(unittest.TestCase):
         toc = (dest / (dest.name + '.toc')).read_text()
         self.assertEqual(toc.count('## Title:'), 1)
         self.assertNotIn('\r', toc)
+
+    def test_display_text_rejects_controls_and_pipes(self):
+        for field in ('display_name', 'label'):
+            for char in [chr(i) for i in range(32)] + ['\x7f', '|']:
+                with self.subTest(field=field, char=repr(char)):
+                    self.manifest['display_name'] = 'Orc Peon'
+                    self.sound()['label'] = 'Done'
+                    target = self.manifest if field == 'display_name' else self.sound()
+                    target[field] = 'bad' + char
+                    self.out = self.root / ('text-' + field + str(ord(char)))
+                    with self.assertRaises(ValueError):
+                        self.convert()
+
+    def test_blank_label_defaults_to_stem(self):
+        for i, label in enumerate(('', '   ', '\u2003')):
+            self.out = self.root / ('blank-' + str(i))
+            self.sound()['label'] = label
+            self.assertIn('label = "a"', (self.convert() / 'pack.lua').read_text())
+
+    def test_duplicate_resolved_paths_write_only_one_clip(self):
+        data = b'OggS' + bytes(1024 * 1024 - 4)
+        (self.pack / 'sounds/a.ogg').write_bytes(data)
+        (self.pack / 'sounds/alias.ogg').symlink_to(self.pack / 'sounds/a.ogg')
+        self.manifest['categories']['task.complete']['sounds'] = [dict(self.sound())] * 600
+        self.manifest['categories']['task.complete']['sounds'][1] = {'file': 'sounds/alias.ogg', 'label': 'alias'}
+        dest = self.convert()
+        self.assertEqual(sum(p.stat().st_size for p in (dest / 'sounds').iterdir()), len(data))
+        self.assertTrue(any('500' in warning for warning in self.warnings))
+
+    def test_failed_entries_count_toward_attempt_limit(self):
+        sounds = []
+        for i in range(500):
+            name = 'sounds/bad%d.ogg' % i
+            (self.pack / name).write_bytes(self.audio)
+            sounds.append({'file': name, 'label': 'bad', 'sha256': '0' * 64})
+        self.manifest['categories']['task.complete']['sounds'] = sounds + [dict(self.sound())]
+        with self.assertRaisesRegex(ValueError, 'no usable sounds'):
+            self.convert()
+        self.assertLessEqual(len(self.warnings), 501)
+
+    def test_input_bytes_limit_and_incremental_staging(self):
+        sounds = []
+        for i in range(34):
+            name = 'sounds/clip%d.ogg' % i
+            (self.pack / name).write_bytes(b'OggS' + bytes(1024 * 1024 - 4))
+            sounds.append({'file': name, 'label': 'clip'})
+        self.manifest['categories']['task.complete']['sounds'] = sounds
+        original = tool.read_audio
+        reads = []
+        def read(*args, **kwargs):
+            if reads:
+                self.assertTrue(list(self.root.glob('.peon2tov-*/**/sounds/0001.ogg')),
+                                'first clip must already be staged before next read')
+            reads.append(1)
+            return original(*args, **kwargs)
+        with patch.object(tool, 'read_audio', side_effect=read):
+            with self.assertRaisesRegex(ValueError, '32 MB'):
+                self.convert()
+        self.assertLessEqual(len(reads), 33)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(list(self.root.glob('.peon2tov-*')), [])
+
+    def test_bad_hash_reads_also_consume_input_byte_budget(self):
+        sounds = []
+        for i in range(33):
+            name = 'sounds/bad%d.ogg' % i
+            (self.pack / name).write_bytes(b'OggS' + bytes(1024 * 1024 - 4))
+            sounds.append({'file': name, 'label': 'bad', 'sha256': '0' * 64})
+        self.manifest['categories']['task.complete']['sounds'] = sounds
+        with self.assertRaisesRegex(ValueError, '32 MB'):
+            self.convert()
+        self.assertEqual(sum('sha256 mismatch' in w for w in self.warnings), 32)
+        self.assertFalse(self.out.exists())
+
+    def test_ffmpeg_lookup_excludes_pack_and_cwd(self):
+        (self.pack / 'sounds/a.wav').write_bytes(b'RIFF' + bytes(4) + b'WAVE' + bytes(20))
+        self.sound()['file'] = 'sounds/a.wav'
+        for folder in (self.pack, Path.cwd()):
+            def lookup(name):
+                self.assertEqual(os.environ.get('NoDefaultCurrentDirectoryInExePath'), '1')
+                return str(folder / 'ffmpeg.exe')
+            with patch.dict(os.environ), patch.object(tool.shutil, 'which', side_effect=lookup):
+                with self.assertRaisesRegex(ValueError, 'unsafe ffmpeg'):
+                    self.convert()
 
     def test_mp3_magic(self):
         for i, data in enumerate((b'ID3abc', b'\xff\xfbxx', b'\xff\xf3xx', b'\xff\xf2xx')):

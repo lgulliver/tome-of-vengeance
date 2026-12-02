@@ -63,16 +63,17 @@ function Sounds.loadPacks(registry, knownFile)
       and (source.license == nil or text(source.license, 128)) and plain(source.categories)
       and not packsByName[source.name] then
       local pack = { name = source.name, display_name = source.display_name, license = source.license, categories = {} }
-      local any = false
+      local any, packExamined = false, 0
       for _, category in ipairs(Sounds.CATEGORIES) do
         local input = source.categories[category]
         local clips, paths = {}, {}
         if plain(input) then
           for j = 1, 500 do
-            if examined >= 500 then break end
+            if examined >= 500 or packExamined >= 100 then break end
             local clip = input[j]
             if clip == nil then break end
             examined = examined + 1
+            packExamined = packExamined + 1
             if plain(clip) and text(clip.label, 256) and validPath(clip.path, source.name) and not paths[clip.path] then
               local ok, known = true, true
               if knownFile then ok, known = pcall(knownFile, clip.path) end

@@ -128,6 +128,10 @@ function Compat.loadSoundPacks()
   ns.Data.Sounds.loadPacks(rawget(globals, "TomeOfVengeancePacks"), IsKnownFile)
 end
 
+function Compat.soundDisplayName(value)
+  return (value:gsub("|", "||"))
+end
+
 function Compat.soundChoices(kind)
   local choices = {}
   for _, entry in ipairs(ns.Data.Sounds.LIST[kind] or ns.Data.Sounds.LIST.nemesis) do
@@ -144,10 +148,10 @@ function Compat.soundChoices(kind)
       local clips = pack.categories[category]
       if clips then
         choices[#choices + 1] = { key = { kind = "peon", pack = pack.name, category = category },
-          label = "Random: " .. category, group = pack.display_name }
+          label = "Random: " .. category, group = Compat.soundDisplayName(pack.display_name) }
         for _, clip in ipairs(clips) do
           choices[#choices + 1] = { key = { kind = "peon", pack = pack.name, path = clip.path },
-            label = clip.label, group = pack.display_name }
+            label = Compat.soundDisplayName(clip.label), group = Compat.soundDisplayName(pack.display_name) }
         end
       end
     end
@@ -155,7 +159,7 @@ function Compat.soundChoices(kind)
   if LSM then
     for _, name in ipairs(LSM:List("sound")) do
       if name ~= "None" then
-        choices[#choices + 1] = { key = { kind = "lsm", name = name }, label = name, group = "Installed packs" }
+        choices[#choices + 1] = { key = { kind = "lsm", name = name }, label = Compat.soundDisplayName(name), group = "Installed packs" }
       end
     end
   end

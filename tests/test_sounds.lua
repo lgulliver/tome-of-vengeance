@@ -82,7 +82,7 @@ T.test("peon_hostile_types_metatables_caps_and_duplicates", function()
   S.loadPacks(many); T.eq(#S.packs, 50)
   local p = pack(); p.categories["task.complete"] = {}
   for i = 1, 600 do p.categories["task.complete"][i] = { label = "clip", path = prefix .. i .. ".ogg" } end
-  S.loadPacks({ p }); T.eq(#S.packs[1].categories["task.complete"], 500)
+  S.loadPacks({ p }); T.eq(#S.packs[1].categories["task.complete"], 100)
   for _, path in ipairs({ prefix .. "a..ogg", prefix .. "a/one.ogg", prefix .. "bad;.ogg", prefix .. "bad.wav" }) do
     local h = pack(); h.categories["task.complete"] = { { label = "bad", path = path } }
     S.loadPacks({ h }); T.eq(#S.packs, 0)
@@ -105,5 +105,27 @@ T.test("peon_shared_clip_stays_in_each_category_and_single_clip_repeats", functi
   T.eq(S.peonPath(value), prefix .. "one.ogg")
   S.loadPacks({ p }, function() error("unavailable") end)
   T.eq(#S.packs, 0)
+  S.loadPacks({})
+end)
+
+T.test("peon_budget_leaves_room_for_later_packs", function()
+  local registry = {}
+  for i = 1, 6 do
+    local p = pack(); p.name = "fair" .. i; p.categories = { ["task.complete"] = {} }
+    for j = 1, 500 do
+      p.categories["task.complete"][j] = { label = "clip",
+        path = "Interface\\AddOns\\TomeOfVengeance_Peon_" .. p.name .. "\\" .. j .. ".ogg" }
+    end
+    registry[i] = p
+  end
+  S.loadPacks(registry)
+  T.eq(#S.packs, 5)
+  for _, p in ipairs(S.packs) do T.eq(#p.categories["task.complete"], 100) end
+  -- Invalid entries also cannot consume later packs' share.
+  registry[1].categories["task.complete"] = {}
+  for j = 1, 500 do registry[1].categories["task.complete"][j] = false end
+  S.loadPacks(registry)
+  T.eq(S.packs[1].name, "fair2")
+  T.eq(#S.packs, 4)
   S.loadPacks({})
 end)
