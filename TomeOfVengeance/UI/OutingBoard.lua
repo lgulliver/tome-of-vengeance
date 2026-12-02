@@ -54,6 +54,22 @@ local function create()
   if Board.frame then return Board.frame end
   local frame = Theme.panel(UIParent, "raised")
   Board.frame = frame
+  -- Theme panels use a solid backing border. Keep this board's centre transparent.
+  frame.edges = { frame.border }
+  for i, anchors in ipairs({
+    { "TOPLEFT", "TOPRIGHT", -2, 2, 2, 2 },
+    { "BOTTOMLEFT", "BOTTOMRIGHT", -2, -2, 2, -2 },
+    { "TOPLEFT", "BOTTOMLEFT", -2, 0, -2, 0 },
+    { "TOPRIGHT", "BOTTOMRIGHT", 2, 0, 2, 0 },
+  }) do
+    local edge = i == 1 and frame.border or frame:CreateTexture(nil, "BACKGROUND")
+    edge:ClearAllPoints()
+    edge:SetTexture(Theme.media.flat)
+    edge:SetPoint(anchors[1], frame, anchors[1], anchors[3], anchors[4])
+    edge:SetPoint(anchors[2], frame, anchors[2], anchors[5], anchors[6])
+    if i <= 2 then edge:SetHeight(2) else edge:SetWidth(2) end
+    frame.edges[i] = edge
+  end
   frame:SetSize(306, 330)
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
@@ -61,9 +77,12 @@ local function create()
   frame:RegisterForDrag("LeftButton")
   local pos = ns.App.db.settings.outingBoard
   frame:SetPoint(pos.point or "CENTER", UIParent, pos.relativePoint or "CENTER", pos.x or 350, pos.y or 0)
-  frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  frame:SetScript("OnDragStart", function(self)
+    if not ns.App.db.settings.outingBoardLocked then self:StartMoving() end
+  end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    if ns.App.db.settings.outingBoardLocked then return end
     local point, _, relativePoint, x, y = self:GetPoint()
     local saved = ns.App.db.settings.outingBoard
     saved.point, saved.relativePoint, saved.x, saved.y = point, relativePoint, x, y
@@ -78,7 +97,7 @@ local function create()
   end)
   frame.rows = {}
   for i = 1, 6 do
-    frame.rows[i] = W.iconRow(frame, -62 - (i - 1) * 28, { height = 26, value = "0 / 0" })
+    frame.rows[i] = W.iconRow(frame, -62 - (i - 1) * 28, { height = 26, value = "0 / 0", valueWidth = 88 })
     frame.rows[i].sub:Hide()
   end
   frame.total = Book.text(frame, "", -240, 13, Theme.TEXT)
@@ -100,9 +119,15 @@ function Board.refresh(event)
   local frame = create()
   if event == "started" or event == "joined" then settings.outingBoard.shown = settings.outingBoardEnabled end
   if event == "resumed" and settings.outingBoard.shown == nil then settings.outingBoard.shown = settings.outingBoardEnabled end
-  frame:SetShown(settings.outingBoard.shown == true)
-  local rows, kills, deaths = Board.snapshot(state)
   local active = O.isActive(state)
+  frame.fill:SetColorTexture(Theme.PANEL[1], Theme.PANEL[2], Theme.PANEL[3], settings.outingBoardOpacity / 100)
+  for _, edge in ipairs(frame.edges) do
+    edge:SetVertexColor(Theme.EDGE[1], Theme.EDGE[2], Theme.EDGE[3], settings.outingBoardOpacity / 100)
+  end
+  frame:SetScale(settings.outingBoardScale / 100)
+  if settings.outingBoardLocked then frame:StopMovingOrSizing() end
+  frame:SetShown(settings.outingBoard.shown == true and (active or not settings.outingBoardOnlyActive))
+  local rows, kills, deaths = Board.snapshot(state)
   frame.duration:SetText(active and Board.duration(state) or "Ended")
   frame.visibleRows = {}
   for _, row in ipairs(frame.rows) do row:Hide() end
@@ -113,7 +138,7 @@ function Board.refresh(event)
     end
     for i, entry in ipairs(chosen) do
       local row, rec = frame.rows[i], entry.rec
-      row.label:SetText(entry.rank .. "  " .. (rec.me and "You" or rec.name:match("^[^-]+")))
+      row.label:SetText(entry.rank .. "  " .. (rec.me and "You" or W.name(rec.name)))
       row.count:SetText(W.tally(rec.kills, rec.deaths))
       Board.own(row, rec.me)
       row:Show()
@@ -136,7 +161,7 @@ function Board.refresh(event)
     frame.final:Show()
     frame.final.label:SetText(state.id and ("Final · " .. Board.duration(state)) or "No outing yet")
     frame.final.total:SetText(W.tally(kills, deaths))
-    frame.final.mvp:SetText(rows[1] and ("MVP " .. rows[1].name:match("^[^-]+") .. " (" .. rows[1].kills .. ")") or "Gather your guild to start.")
+    frame.final.mvp:SetText(rows[1] and rows[1].kills > 0 and ("MVP " .. W.name(rows[1].name) .. " (" .. rows[1].kills .. ")") or "MVP —")
     Board.enabled(frame.start, ns.App.canManageOuting())
     frame:SetHeight(240)
   end

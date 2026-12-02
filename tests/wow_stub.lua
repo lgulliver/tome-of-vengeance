@@ -63,8 +63,8 @@ env.Minimap = newObject("Frame", UIParent)
 env.Minimap:SetSize(140, 140)
 env.Minimap:Show()
 env.GameTooltip = newObject("Frame", UIParent)
-env.GameTooltip.SetText = function(self, text) self._text = text end
-env.GameTooltip.AddLine = function(self, text) self._line = text end
+env.GameTooltip.SetText = function(self, text) self._text = text; self._lines = {} end
+env.GameTooltip.AddLine = function(self, text) self._line = text; self._lines[#self._lines + 1] = text end
 env.GetCursorPosition = function() return 200, 100 end
 
 -- Font stubs ----------------------------------------------------------------
@@ -98,6 +98,8 @@ local function runScript(self, name, ...)
   end
 end
 
+methods.StartMoving = function(self) self._moving = true end
+methods.StopMovingOrSizing = function(self) self._moving = false end
 methods.SetScript = function(self, name, fn) self._scripts[name] = fn end
 methods.GetScript = function(self, name) return self._scripts[name] end
 methods.HookScript = function(self, name, fn)
@@ -229,7 +231,7 @@ methods.CreateFontString = function(self, name, layer, template)
   fs.GetFontObject = function(self_) return self_._fontObject end
   fs.SetJustifyH = function(self_, j) self_._justify = j end
   fs.SetWordWrap = function(self_, value) self_._wordWrap = value end
-  fs.GetStringWidth = function(self_) return #(self_._text or "") * 6 end
+  fs.GetStringWidth = function(self_) return #(tostring(self_._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * 6 end
   return fs
 end
 

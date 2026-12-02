@@ -8,7 +8,7 @@ function Page.entry(host, db, key)
   local group = ns.Guilds.get(db, key)
   if not group then Book.text(host, "Choose a guild to read its tally.", -42); return end
   W.iconRow(host, 0, { name = group.name, nameColor = Theme.HEADING,
-    sub = group.realm .. " · " .. #group.members .. " members met" })
+    sub = W.realmLine(group.realm, #group.members .. " members met") })
   local y = W.tiles(host, -58, {
     { value = group.kills, label = "You slew", color = Theme.KILL },
     { value = group.deaths, label = "Slew you", color = Theme.DEATH },
@@ -28,7 +28,7 @@ function Page.entry(host, db, key)
     local guid = rec.guid
     local nemesis = ns.Nemesis.is(rec, db.settings.nemesisThreshold)
     host.members[#host.members + 1] = W.iconRow(host, y, {
-      name = rec.name or "Unknown", nameColor = W.classColor(rec.classFile), value = W.tally(rec.kills, rec.deaths),
+      name = W.name(rec.name), nameColor = W.classColor(rec.classFile), value = W.tally(rec.kills, rec.deaths),
       badge = nemesis and "NEMESIS" or nil, height = 30,
       onClick = nemesis and function() Book.open("nemeses", guid) end or nil,
     })
@@ -49,7 +49,7 @@ Book.registerSection("guilds", {
       host.rows[#host.rows + 1] = W.iconRow(host, y, {
         key = key, name = group.name, nameColor = Theme.HEADING,
         icon = { texture = "Interface\\Icons\\INV_BannerPVP_01" },
-        sub = group.realm .. " · " .. #group.members .. " met", value = W.tally(group.kills, group.deaths),
+        sub = W.realmLine(group.realm, #group.members .. " met"), value = W.tally(group.kills, group.deaths),
         onClick = function() Book.open("guilds", key) end,
       })
       y = y - 56

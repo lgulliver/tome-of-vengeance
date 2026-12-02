@@ -4,6 +4,7 @@ T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
   T.eq(db.version, 1)
   T.eq(db.settings, {
+    outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true,
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING" },
@@ -110,4 +111,15 @@ T.test("outing_state_belongs_to_character", function()
   local restored = ns.Store.outingFor(db, "Hero-Home")
   T.ok(rawequal(restored, hero)); T.ok(ns.Outing.isActive(restored))
   T.eq(restored.me.kills, 7); T.eq(db.outingByCharacter["Alt-Home"], alt)
+end)
+
+T.test("migrate_preserves_board_preferences_and_position", function()
+  local db = ns.Store.migrate({ settings = { outingBoardOpacity = 20, outingBoardScale = 150,
+    outingBoardLocked = true, outingBoardOnlyActive = false, outingBoard = { x = 42, shown = false } } })
+  T.eq(db.settings.outingBoardOpacity, 20)
+  T.eq(db.settings.outingBoardScale, 150)
+  T.eq(db.settings.outingBoardLocked, true)
+  T.eq(db.settings.outingBoardOnlyActive, false)
+  T.eq(db.settings.outingBoard.x, 42)
+  T.eq(db.settings.outingBoard.shown, false)
 end)

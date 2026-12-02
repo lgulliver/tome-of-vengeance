@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Hide local and unknown realms in guild/player details, collection names, ledger and outing displays without changing stored identities or guild grouping.
+- Move the outing Start/Stop action into the detail header, use matching LIVE/FINAL/NEMESIS pills, compact the outing summary and rows, keep stat labels on one line, and show no MVP until someone has a kill.
+- Add minimap right-click access to Outing or the active floating board, with guild/personal tallies and click hints in the tooltip.
+- Add saved, live floating-board background opacity (20–100%, default 90%), scale (70–150%, default 100%), position lock (default off), and outing-only visibility (default on).
+- Tidy count-column spacing, pooled text sizing, empty row sublines, title wrapping and Settings spacing; keep growing floating-board tallies readable.
+
 - Hardened guild outings with sender-bound message signatures, monotonic and rate-limited tallies, private live state and sealed saved scores.
 
 - Added guild outings: home-party/raid tally sync, live Tome leaderboard, movable floating board, saved final result and optional guild-chat summary.

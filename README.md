@@ -46,11 +46,22 @@ If your launcher uses a different installation location, open that client's inst
 
 The `/tome` alias is dropped because [DungeonTome](https://www.curseforge.com/wow/addons/dungeontome-forever) and [Chronicle Tome](https://www.curseforge.com/wow/addons/chronicle-tome) already document it. CurseForge and Wago slash-clash searches on 2026-11-07 found no documented `/tov` conflict; search indexing is incomplete.
 
+The minimap button opens or closes the Tome on left-click. Right-click opens the Outing section when no outing is active, or toggles the floating board during an outing. While active, its tooltip shows guild and personal kills/deaths, plus both click hints.
+
 ## Guild outings
 
 Gather guildmates in one home party or raid. A guildmate who leads the group (or is a raid assistant) starts the outing from the Tome's Outing section or `/tov outing start`. Members running the addon join automatically when they receive a start or tally. Pugs are ignored.
 
-Each member broadcasts their own running kills and deaths, using the same recording rules as personal tracking. The Tome shows totals, duration, MVP and the full leaderboard; the floating board shows the top five plus your row. Drag it to save its position. Its close button hides it for the current outing; a new outing shows it again. “Show outing board” in settings controls automatic display.
+Each member broadcasts their own running kills and deaths, using the same recording rules as personal tracking. The Tome shows totals, duration, MVP and the full leaderboard; the floating board shows the top five plus your row. Drag it to save its position when unlocked. Its close button hides it for the current outing; a new outing shows it again. “Show outing board” in settings controls automatic display. Start/Stop sits at the top right of the Tome's outing detail pane; the list pane shows the current or last outing summary. MVP stays “—” until someone records a kill.
+
+The dark Settings page includes saved floating-board preferences, applied immediately:
+
+- Background opacity: 20–100%, default 90%. Text remains fully opaque.
+- Board scale: 70–150%, default 100%.
+- Lock position: off by default; prevents dragging when enabled.
+- Show board only during outing: on by default. Turn it off to view the final floating card after Stop; the last result always remains in the Tome. This filter also applies to manual board toggles.
+
+Realm labels disappear for your own realm and missing/unknown realms, including names on the leaderboard. Foreign realms remain visible where shown. Stored identities, guild grouping by guild plus realm, and outing message identities retain full realm information.
 
 An authorized Stop keeps the final result and prevents that outing from restarting through stale messages. Leaving the home group ends your local participation; rejoining the same running outing keeps your tally. An outing also ends after 30 minutes without another member's traffic. Reloading retains your active tally and resumes broadcasts while grouped. Participation belongs to each character, so logging an alt does not reuse the previous character’s score.
 

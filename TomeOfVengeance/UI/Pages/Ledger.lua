@@ -11,7 +11,7 @@ Book.registerSection("ledger", {
       local event = db.ledger[i]
       local rec = db.players[event.guid]
       local row = W.iconRow(host, y, {
-        name = (event.kind == "kill" and "Slew " or "Slain by ") .. (rec and rec.name or "Unknown"),
+        name = (event.kind == "kill" and "Slew " or "Slain by ") .. W.name(rec and rec.name, rec and rec.realm),
         nameColor = event.kind == "kill" and Theme.KILL or Theme.DEATH,
         icon = W.classIcon(rec and rec.classFile)
           or { texture = "Interface\\Icons\\INV_Misc_Bone_Skull_01" },

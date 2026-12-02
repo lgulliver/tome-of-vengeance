@@ -10,6 +10,7 @@ Data/Races.lua
 Data/Classes.lua
 Data/Titles.lua
 Data/Sounds.lua
+Core/Display.lua
 Core/Store.lua
 Core/Roster.lua
 Core/Attribution.lua

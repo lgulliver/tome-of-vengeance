@@ -42,6 +42,8 @@ local function text(parent, value, y, size, color)
   label:SetFontObject(Theme.font(size or 15, size == 20 and color == Theme.GOLD_TEXT, (size or 15) >= 16))
   label:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
   label:SetWidth(parent:GetWidth() - 24)
+  label:SetHeight(0)
+  label:SetWordWrap(true)
   label:SetJustifyH("LEFT")
   label:SetTextColor(unpack(color or Theme.TEXT))
   label:SetText(value)
@@ -279,7 +281,7 @@ function Book.collection(kind, heading)
       for i = 1, math.min(5, #players) do
         local rec = players[i].rec
         host.players[i] = W.iconRow(host, y, {
-          name = (rec.name or "Unknown") .. (rec.realm and ("-" .. rec.realm) or ""),
+          name = W.name(rec.name, rec.realm),
           nameColor = W.classColor(rec.classFile), value = tostring(rec.kills), valueColor = Theme.KILL,
           badge = ns.Nemesis.is(rec, db.settings.nemesisThreshold) and "NEMESIS" or nil,
         })

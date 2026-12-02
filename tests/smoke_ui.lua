@@ -293,7 +293,7 @@ for _, retail in ipairs({ true, false }) do
   Book.open("ledger")
   check(book.leftPage.rows[1].event == db.ledger[#db.ledger], "ledger newest first")
   local ledgerRow = book.leftPage.rows[1]
-  check(ledgerRow.icon and ledgerRow.label:GetText() == "Slain by Fizz", "ledger icon and event label")
+  check(ledgerRow.icon and ledgerRow.label:GetText() == "Slain by Fizz-Away", "ledger icon and event label")
   check(ledgerRow.sub:GetText():find("Duskwood", 1, true) and ledgerRow.sub:GetText():find("1970", 1, true), "ledger time and zone")
   check(near(select(1, ledgerRow.label:GetTextColor()), ns.UI.Theme.DEATH[1]), "ledger death colour")
   book.leftPage.rows[1]:Click()
@@ -307,7 +307,7 @@ for _, retail in ipairs({ true, false }) do
   check(ns.UI.Minimap.button:IsShown(), "minimap created")
   local minimap = ns.UI.Minimap.button
   minimap:GetScript("OnEnter")(minimap)
-  check(env.GameTooltip._text == "Tome of Vengeance" and env.GameTooltip._line:find("Slain: ", 1, true), "minimap tooltip totals")
+  check(env.GameTooltip._text == "Tome of Vengeance" and env.GameTooltip._lines[1]:find("Slain: ", 1, true), "minimap tooltip totals")
   minimap:GetScript("OnLeave")(minimap)
   minimap:GetScript("OnDragStart")(minimap)
   env.advance(0.1)
@@ -582,21 +582,29 @@ do
   local book = env.TomeOfVengeanceBook
   check(book.section == "outing", "outing section registered")
   check(book.rightPage.prompt:GetText() == "No outing yet. Gather your guild and press Start.", "empty outing prompt")
-  check(book.leftPage.action._template == "UIPanelButtonTemplate", "outing action uses Blizzard red button")
-  check(not book.leftPage.action:IsEnabled(), "ungrouped Start disabled")
+  check(book.rightPage.action._template == "UIPanelButtonTemplate", "outing action uses Blizzard red button")
+  check(not book.rightPage.action:IsEnabled(), "ungrouped Start disabled")
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
   local emptyBoard = ns.UI.OutingBoard.frame
   check(emptyBoard.start and not emptyBoard.start:IsEnabled(), "floating empty-card Start disabled without group")
   env.homeGroup, env.homeRaid = true, true
   env.roster = { { name = "Hero", guild = true }, { name = "Bob", guild = true, leader = true } }
   env.fire("GROUP_ROSTER_UPDATE")
-  check(not book.leftPage.action:IsEnabled(), "ordinary member Start disabled")
+  check(not book.rightPage.action:IsEnabled(), "ordinary member Start disabled")
   env.assistant = true
   env.fire("GROUP_ROSTER_UPDATE")
   check(emptyBoard.start:IsEnabled(), "floating Start enabled for home raid assistant")
   emptyBoard.start:Click()
   local board = ns.UI.OutingBoard.frame
   check(board:IsShown() and db.settings.outingBoard.shown, "board auto-shows on start")
+  check(book.leftPage.action == nil, "action belongs only to detail header")
+  check(book.leftPage.hint == nil, "authorized leader sees summary without disabled hint")
+  check(book.rightPage.tiles[4].value:GetText() == "—", "zero kills has no MVP")
+  for _, tile in ipairs(book.rightPage.tiles) do
+    check(tile.label._wordWrap == false, "tile labels never wrap")
+    check(tile.label:GetStringWidth() <= tile.label:GetWidth(), "tile label fits at 1x")
+  end
+  db.settings.outingBoardOnlyActive = false
   check(book.rightPage.badge.label:GetText() == "LIVE", "live badge")
   local id = ns.App.outingState().id
   env.elapse(20)
@@ -609,6 +617,8 @@ do
   check(book.rightPage.tiles[3].value:GetText() == "8", "board size tile")
   check(book.rightPage.tiles[4].value:GetText() == "Member1", "MVP tile")
   check(#book.rightPage.rows == 8 and book.rightPage.rows[8].own:IsShown(), "own leaderboard row highlighted")
+  check(book.rightPage.rows[8].label:GetText() == "8  Hero (you)", "own name hides local realm")
+  check(not book.rightPage.rows[8].sub:IsShown(), "own row has no spilling subline")
   check(#board.visibleRows == 6 and board.visibleRows[6].label:GetText():find("You", 1, true), "top five plus own row")
   check(board.total:GetText():find("42", 1, true) and board.stop:IsEnabled(), "floating total and authorized Stop")
   board:SetPoint("CENTER", env.UIParent, "CENTER", 90, -45)
@@ -621,7 +631,7 @@ do
   check(board:IsShown(), "bare outing toggles board")
   env.leader, env.assistant = false, false
   env.fire("GROUP_ROSTER_UPDATE")
-  check(not board.stop:IsEnabled() and not book.leftPage.action:IsEnabled(), "Stop disabled after demotion")
+  check(not board.stop:IsEnabled() and not book.rightPage.action:IsEnabled(), "Stop disabled after demotion")
   env.leader = true
   env.fire("GROUP_ROSTER_UPDATE")
   board.stop:Click()
@@ -660,6 +670,7 @@ do
   env.roster = { { name = "Hero", guild = true, leader = true } }
   env.TomeOfVengeanceDB = { outing = { id = "Hero-Home:900", startedAt = 900, starter = "Hero-Home",
     lastOther = 990, me = { kills = 7, deaths = 2 }, members = {} }, settings = {
+      outingBoardOpacity = 55, outingBoardScale = 125, outingBoardLocked = true, outingBoardOnlyActive = false,
       outingBoard = { point = "CENTER", relativePoint = "CENTER", x = 80, y = -40, shown = false } } }
   env.TomeOfVengeanceDB.outing = sealFixture(env.TomeOfVengeanceDB.outing)
   local ns = loadAddon(env)
@@ -667,6 +678,9 @@ do
   check(ns.Outing.decode(env.sent[1].text, "Hero-Home").kills == 7, "reload broadcasts saved tally")
   local board = ns.UI.OutingBoard.frame
   check(not board:IsShown(), "reload respects closed board")
+  check(board:GetScale() == 1.25 and board.fill._color[4] == 0.55, "reload reapplies saved board appearance")
+  board:GetScript("OnDragStart")(board)
+  check(not board._moving, "reload respects saved position lock")
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
   local _, _, _, x, y = board:GetPoint()
   check(x == 80 and y == -40 and board:IsShown(), "reload restores board position")
@@ -753,4 +767,101 @@ do
   print("PASS smoke Outing integrity")
 end
 
-print("10 smoke profiles passed, 0 failed")
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
+  env.roster = { { name = "Hero", guild = true, leader = true } }
+  local ns = loadAddon(env)
+  local mini, Book = ns.UI.Minimap.button, ns.UI.Book
+  mini:GetScript("OnClick")(mini, "RightButton")
+  local book = env.TomeOfVengeanceBook
+  check(book and book.section == "outing" and book:IsShown(), "inactive right click opens Outing")
+  book.rightPage.action:Click()
+  local board, settings = ns.UI.OutingBoard.frame, ns.App.db.settings
+  mini:GetScript("OnEnter")(mini)
+  check(env.GameTooltip._lines[2] == "Guild outing: 0 / 0 · you 0 / 0", "active tooltip tallies")
+  check(env.GameTooltip._lines[3] == "Left-click: Tome · Right-click: Outing", "tooltip click hint")
+  mini:GetScript("OnClick")(mini, "RightButton")
+  check(not board:IsShown(), "active right click hides board")
+  mini:GetScript("OnClick")(mini, "RightButton")
+  check(board:IsShown(), "active right click restores board")
+  Book.open("settings")
+  local controls = book.rightPage.controls
+  controls.outingBoardOpacity:SetValue(20)
+  check(settings.outingBoardOpacity == 20 and board.fill._color[4] == 0.2, "opacity applies to background live")
+  check(board.edges and #board.edges == 4 and board.border:GetHeight() == 2, "border leaves transparent centre unobstructed")
+  board.visibleRows[1].count:SetText("123 / 45")
+  check(board.visibleRows[1].count:GetWidth() >= board.visibleRows[1].count:GetStringWidth(), "floating counts have room to grow")
+  check(board:GetAlpha() == 1 and board.visibleRows[1].label:GetAlpha() == 1, "text stays opaque")
+  controls.outingBoardScale:SetValue(150)
+  check(settings.outingBoardScale == 150 and board:GetScale() == 1.5, "scale applies live")
+  controls.outingBoardScale:SetValue(1)
+  check(settings.outingBoardScale == 70 and board:GetScale() == 0.7, "scale clamps low boundary")
+  controls.outingBoardOpacity:SetValue(200)
+  check(settings.outingBoardOpacity == 100 and board.fill._color[4] == 1, "opacity clamps high boundary")
+  controls.outingBoardLocked:Click()
+  board:GetScript("OnDragStart")(board)
+  check(not board._moving and settings.outingBoardLocked, "locked board cannot drag")
+  controls.outingBoardLocked:Click()
+  board:GetScript("OnDragStart")(board)
+  check(board._moving, "unlocked board can drag")
+  board:GetScript("OnDragStop")(board)
+  ns.App.stopOuting()
+  check(not board:IsShown(), "default hides board after outing ends")
+  check(board.final.mvp:GetText() == "MVP —", "final zero-kill board has no MVP")
+  controls.outingBoardOnlyActive:Click()
+  check(board:IsShown() and board.final:IsShown(), "allow final board applies live")
+  controls.outingBoardOnlyActive:Click()
+  check(not board:IsShown(), "only-active toggle hides final board live")
+  print("PASS smoke Outing preferences and minimap")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  local db, Book = ns.App.db, ns.UI.Book
+  local contexts = { world = { k = 0, d = 3 }, battleground = { k = 0, d = 0 }, arena = { k = 0, d = 0 } }
+  db.players = {
+    localPlayer = { name = "Randy-Home", realm = "Home", guild = "Guild", kills = 0, deaths = 3, ctx = contexts },
+    unknown = { name = "Mystery", guild = "Guild", kills = 0, deaths = 3, ctx = contexts },
+    foreign = { name = "Visitor", realm = "Away", guild = "Guild", kills = 0, deaths = 3, ctx = contexts },
+  }
+  Book.open("guilds", ns.Guilds.key("Guild", "Home"))
+  local book = env.TomeOfVengeanceBook
+  check(#book.leftPage.rows == 3, "display keeps guild plus realm grouping")
+  for _, row in ipairs(book.leftPage.rows) do
+    if row.key == "Guild\tHome" or row.key == "Guild\tUnknown realm" then
+      check(row.sub:GetText() == "1 met", "local and missing guild realm hidden")
+    end
+  end
+  local header = book.rightPage.pool.Button[1]
+  check(header.sub:GetText() == "1 members met", "local guild detail hides realm")
+  Book.open("nemeses", "localPlayer")
+  check(book.rightPage.header.label:GetText() == "Randy", "nemesis name hides embedded local realm")
+  check(not book.rightPage.header.sub:GetText():find("Home", 1, true), "nemesis subline hides local realm")
+  Book.open("nemeses", "unknown")
+  check(not book.rightPage.header.sub:GetText():find("Unknown realm", 1, true), "missing nemesis realm hidden")
+  Book.open("nemeses", "foreign")
+  check(book.rightPage.header.sub:GetText():find("Away", 1, true), "foreign nemesis realm retained")
+  db.ledger = { { guid = "localPlayer", kind = "death", t = 1000 } }
+  Book.open("ledger")
+  check(book.leftPage.rows[1].label:GetText() == "Slain by Randy", "ledger hides local realm")
+  check(db.players.localPlayer.name == "Randy-Home" and db.players.localPlayer.realm == "Home", "display never rewrites identity")
+  local host = env.CreateFrame("Frame")
+  host:SetSize(218, 460)
+  local row = ns.UI.Widgets.iconRow(host, 0, { name = "Earthen Dwarf", icon = { texture = "icon" }, value = "1" })
+  check(row.label:GetWidth() >= row.label:GetStringWidth(), "collection names fit beside small counts at 1x")
+  ns.UI.Book.text(host, "Wrapped label", 0):SetHeight(18)
+  host.poolUsed.FontString = 0
+  local reused = ns.UI.Book.text(host, "Long setting which needs two lines", 0)
+  check(reused:GetHeight() == 0 and reused._wordWrap, "pooled text resets fixed height and wrapping")
+  Book.open("titles")
+  db.titles["race:Gnome:1000"] = 1000
+  Book.open("titles")
+  check(book.leftPage.rows[1].label._wordWrap and book.leftPage.rows[1].label:GetHeight() >= 32,
+    "earned title names have room to wrap")
+  print("PASS smoke Realm display and compact text")
+end
+
+print("12 smoke profiles passed, 0 failed")

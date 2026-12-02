@@ -15,6 +15,48 @@ local function button(host, label, y, click)
   return control
 end
 
+local function boardSlider(host, db, key, title, y, low, high)
+  local label = Book.text(host, title .. ": " .. db.settings[key] .. "%", y, 14)
+  local slider = Book.region(host, "Slider")
+  slider:SetSize(host:GetWidth() - 40, 18)
+  slider:SetPoint("TOPLEFT", host, "TOPLEFT", 20, y - 26)
+  slider:SetOrientation("HORIZONTAL")
+  slider:SetMinMaxValues(low, high)
+  slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+  local track = Book.region(slider, "Texture")
+  track:SetPoint("LEFT", slider, "LEFT", 0, 0)
+  track:SetSize(slider:GetWidth(), 4)
+  track:SetColorTexture(unpack(Theme.EDGE))
+  slider:SetScript("OnValueChanged", nil)
+  slider:SetValue(db.settings[key])
+  slider:SetScript("OnValueChanged", function(_, value)
+    local percent = math.max(low, math.min(high, math.floor(value + 0.5)))
+    ns.App.db.settings[key] = percent
+    label:SetText(title .. ": " .. percent .. "%")
+    ns.UI.OutingBoard.refresh()
+  end)
+  host.controls[key] = slider
+end
+
+local function boardToggle(host, db, key, title, y)
+  local control = Book.region(host, "CheckButton")
+  control:SetSize(24, 24)
+  control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
+  control:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+  control:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  control:SetChecked(db.settings[key])
+  local label = Book.text(host, title, y - 3, 14)
+  label:SetPoint("TOPLEFT", control, "TOPRIGHT", 8, -3)
+  label:SetSize(host:GetWidth() - 56, 24)
+  control:SetScript("OnClick", function(self)
+    ns.App.db.settings[key] = not not self:GetChecked()
+    ns.UI.OutingBoard.refresh()
+  end)
+  host.controls[key] = control
+end
+
 function Page.create()
   if Page.category or not Settings or not Settings.RegisterCanvasLayoutCategory or not Settings.RegisterAddOnCategory then return end
   local panel = CreateFrame("Frame")
@@ -35,19 +77,19 @@ Book.registerSection("settings", {
       local key = entry[1]
       local control = Book.region(host, "CheckButton")
       control:SetSize(24, 24)
-      control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -40 - (i - 1) * 38)
+      control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -40 - (i - 1) * 48)
       control:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
       control:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
       control:SetChecked(db.settings[key])
-      local label = Book.text(host, entry[2], -43 - (i - 1) * 38)
+      local label = Book.text(host, entry[2], -43 - (i - 1) * 48)
       label:SetPoint("TOPLEFT", control, "TOPRIGHT", 8, -3)
-      label:SetWidth(host:GetWidth() - 56)
+      label:SetSize(host:GetWidth() - 56, 42)
       control.label = label
       control:SetScript("OnClick", function(self)
         ns.App.db.settings[key] = not not self:GetChecked()
         if key == "minimap" then ns.UI.Minimap.refresh() end
         if key == "outingBoardEnabled" then
-          ns.App.db.settings.outingBoard.shown = ns.App.db.settings.outingBoardEnabled and ns.Outing.isActive(ns.App.db.outing)
+          ns.App.db.settings.outingBoard.shown = ns.App.db.settings.outingBoardEnabled and (ns.Outing.isActive(ns.App.outingState()) or not ns.App.db.settings.outingBoardOnlyActive)
           ns.UI.OutingBoard.refresh()
         end
       end)
@@ -77,9 +119,9 @@ Book.registerSection("settings", {
   end,
   buildEntry = function(host, db)
     W.heading(host, "Sounds & records", 0)
-    host.sounds = {}
+    host.sounds, host.controls = {}, {}
     for i, kind in ipairs({ "unlock", "title", "nemesis" }) do
-      local y = -38 - (i - 1) * 90
+      local y = -38 - (i - 1) * 66
       W.heading(host, kind, y)
       local list = ns.Data.Sounds.LIST[kind]
       local function selected()
@@ -103,8 +145,14 @@ Book.registerSection("settings", {
       play.label:SetWidth(50)
       host.sounds[kind] = { select = selectButton, play = play }
     end
-    host.erase = button(host, "Erase the Tome", -344, function()
+    W.heading(host, "Floating outing board", -244)
+    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -280, 20, 100)
+    boardSlider(host, db, "outingBoardScale", "Board scale", -344, 70, 150)
+    boardToggle(host, db, "outingBoardLocked", "Lock position", -408)
+    boardToggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -448)
+    host.erase = button(host, "Erase the Tome", -502, function()
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end
     end)
+    host:SetHeight(550)
   end,
 })

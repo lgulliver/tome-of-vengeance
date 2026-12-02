@@ -32,9 +32,14 @@ function MinimapUI.create()
   border:SetSize(54, 54)
   border:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
   button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-  button:RegisterForClicks("LeftButtonUp")
+  button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:RegisterForDrag("LeftButton")
-  button:SetScript("OnClick", function() ns.App.toggle() end)
+  button:SetScript("OnClick", function(_, mouseButton)
+    if mouseButton == "RightButton" then
+      if ns.Outing.isActive(ns.App.outingState()) then ns.UI.OutingBoard.toggle()
+      else ns.UI.Book.open("outing") end
+    else ns.App.toggle() end
+  end)
   button:SetScript("OnDragStart", function(self)
     self:SetScript("OnUpdate", function()
       local x, y = GetCursorPosition()
@@ -52,6 +57,13 @@ function MinimapUI.create()
     GameTooltip:SetText("Tome of Vengeance")
     local total = ns.App.db.total
     GameTooltip:AddLine("Slain: " .. total.kills .. " · Slain by: " .. total.deaths, 1, 0.91, 0.63)
+    local state = ns.App.outingState()
+    if ns.Outing.isActive(state) then
+      local _, kills, deaths = ns.UI.OutingBoard.snapshot(state)
+      GameTooltip:AddLine("Guild outing: " .. kills .. " / " .. deaths .. " · you " .. state.me.kills .. " / " .. state.me.deaths,
+        0.94, 0.94, 0.94)
+    end
+    GameTooltip:AddLine("Left-click: Tome · Right-click: Outing", 0.7, 0.7, 0.7)
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

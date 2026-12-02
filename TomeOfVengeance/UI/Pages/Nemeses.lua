@@ -15,9 +15,9 @@ function Page.entry(host, db, guid)
   local rec = db.players[guid]
   if not rec then Book.text(host, "Choose a foe to read their story.", -42); return end
   host.header = W.iconRow(host, 0, {
-    name = rec.name or "Unknown", nameColor = W.classColor(rec.classFile), icon = W.classIcon(rec.classFile),
+    name = W.name(rec.name), nameColor = W.classColor(rec.classFile), icon = W.classIcon(rec.classFile),
     sub = identity(rec) .. (rec.level and (" · Level " .. rec.level) or "") .. " · "
-      .. (rec.guild or "No guild") .. " · " .. (rec.realm or "Unknown realm"),
+      .. (rec.guild or "No guild") .. (W.realm(rec.realm) ~= "" and (" · " .. W.realm(rec.realm)) or ""),
     subHeight = 54, height = 88,
     badge = ns.Nemesis.is(rec, db.settings.nemesisThreshold) and "NEMESIS" or nil,
   })
@@ -59,7 +59,7 @@ Book.registerSection("nemeses", {
     for _, rec in ipairs(list) do
       local guid = rec.guid
       host.rows[#host.rows + 1] = W.iconRow(host, y, {
-        key = guid, name = rec.name or "Unknown", nameColor = W.classColor(rec.classFile),
+        key = guid, name = W.name(rec.name), nameColor = W.classColor(rec.classFile),
         icon = W.classIcon(rec.classFile), sub = identity(rec) .. (rec.level and (" · " .. rec.level) or ""),
         value = W.tally(rec.kills, rec.deaths), onClick = function() Book.open("nemeses", guid) end,
       })

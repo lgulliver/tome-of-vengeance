@@ -5,6 +5,17 @@ local W = {}
 local function region(parent, kind) return ns.UI.Book.region(parent, kind) end
 local function text(parent, value, y, size, color) return ns.UI.Book.text(parent, value, y, size, color) end
 
+local function ownRealm()
+  return (ns.Compat.me() or ""):match("^[^-]+%-(.+)$")
+end
+
+function W.realm(realm) return ns.Display.realm(realm, ownRealm()) end
+function W.name(name, realm) return ns.Display.name(name, realm, ownRealm()) end
+function W.realmLine(realm, detail)
+  local shown = W.realm(realm)
+  return (shown ~= "" and (shown .. " · ") or "") .. detail
+end
+
 function W.inset(host)
   local fill = region(host, "Texture")
   fill:SetAllPoints()
@@ -31,6 +42,13 @@ function W.tiles(host, y, entries)
     W.inset(tile)
     tile.value = text(tile, tostring(entry.value), -9, 24, entry.color or Theme.TEXT)
     tile.label = text(tile, entry.label:upper(), -46, 12, Theme.MUTED)
+    tile.label:ClearAllPoints()
+    tile.label:SetPoint("TOPLEFT", tile, "TOPLEFT", 4, -46)
+    tile.label:SetSize(width - 8, 18)
+    tile.label:SetWordWrap(false)
+    tile.label:SetJustifyH("CENTER")
+    tile.value:SetJustifyH("CENTER")
+    tile.value:SetWordWrap(false)
     host.tiles[i] = tile
   end
   return y - 88
@@ -78,7 +96,8 @@ function W.iconRow(host, y, entry)
       end
     end
   end
-  local reserve = entry.value and 76 or 0
+  row.count = text(row, entry.value or "", -4, 12, entry.valueColor or Theme.TEXT)
+  local reserve = entry.valueWidth or (entry.value and math.min(112, math.max(36, math.ceil(row.count:GetStringWidth()) + 6)) or 0)
   row.label = text(row, entry.name or "Unknown", -4, 14, entry.nameColor or Theme.TEXT)
   row.label:SetPoint("TOPLEFT", row, "TOPLEFT", left, -4)
   row.label:SetSize(math.max(12, row:GetWidth() - left - reserve - (entry.badge and 84 or 8)), 18)
@@ -87,7 +106,7 @@ function W.iconRow(host, y, entry)
   row.sub:SetPoint("TOPLEFT", row, "TOPLEFT", left, -26)
   row.sub:SetSize(math.max(12, row:GetWidth() - left), entry.subHeight or 18)
   row.sub:SetWordWrap(entry.subHeight ~= nil)
-  row.count = text(row, entry.value or "", -4, 12, entry.valueColor or Theme.TEXT)
+  row.sub:SetShown(entry.sub ~= nil and entry.sub ~= "")
   row.count:ClearAllPoints()
   row.count:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -4)
   row.count:SetSize(reserve, 18)
@@ -112,13 +131,26 @@ end
 function W.badge(parent, value, tone)
   local badge = region(parent, "Frame")
   badge:SetSize(80, 20)
-  local fill = region(badge, "Texture")
-  fill:SetAllPoints()
-  if tone then fill:SetColorTexture(tone[1] * 0.2, tone[2] * 0.2, tone[3] * 0.2, 1)
-  else fill:SetColorTexture(0.4, 0.08, 0.08, 1) end
+  local color = tone or Theme.DEATH
+  -- Circular caps and a centre strip give every status badge the same pill shape.
+  for i = 1, 3 do
+    local fill = region(badge, "Texture")
+    if i == 2 then
+      fill:SetPoint("TOPLEFT", badge, "TOPLEFT", 10, 0)
+      fill:SetSize(60, 20)
+      fill:SetColorTexture(color[1] * 0.25, color[2] * 0.25, color[3] * 0.25, 1)
+    else
+      fill:SetPoint("TOPLEFT", badge, "TOPLEFT", i == 1 and 0 or 60, 0)
+      fill:SetSize(20, 20)
+      fill:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+      fill:SetVertexColor(color[1] * 0.25, color[2] * 0.25, color[3] * 0.25, 1)
+    end
+  end
   badge.label = text(badge, value, -3, 12, tone or Theme.DEATH)
   badge.label:SetPoint("TOPLEFT", badge, "TOPLEFT", 4, -3)
   badge.label:SetWidth(72)
+  badge.label:SetJustifyH("CENTER")
+  badge.label:SetWordWrap(false)
   return badge
 end
 

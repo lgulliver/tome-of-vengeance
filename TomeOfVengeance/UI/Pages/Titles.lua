@@ -21,11 +21,13 @@ Book.registerSection("titles", {
         for _, id in ipairs(ids) do
           local row = W.iconRow(host, y, {
             key = id, name = (db.activeTitle == id and "• " or "") .. ns.Titles.name(id),
-            height = 28, nameColor = db.activeTitle == id and Theme.HEADING or Theme.TEXT,
+            height = 44, nameColor = db.activeTitle == id and Theme.HEADING or Theme.TEXT,
             onClick = function() ns.App.db.activeTitle = id; Book.open("titles", id) end,
           })
+          row.label:SetHeight(36)
+          row.label:SetWordWrap(true)
           host.rows[#host.rows + 1] = row
-          y = y - 30
+          y = y - 46
         end
         y = y - 12
       end
