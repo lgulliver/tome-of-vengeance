@@ -235,7 +235,13 @@ local function refreshPlates()
   if ns.UI and ns.UI.Plates then pcall(ns.UI.Plates.refresh) end
 end
 
+-- The client can fire PLAYER_DEAD more than once per death (seen on Forever,
+-- 0-3 s apart), so count at most one death until we're alive again.
+local deathRecorded = false
+
 local function recordDeath(result, ctx)
+  if deathRecorded then return end
+  deathRecorded = true
   local entry = names[result.who.guid]
   App.announce(ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx))
   local who = App.db.players[result.who.guid] or result.who
@@ -366,6 +372,9 @@ local function handle(event, ...)
       local flags, guid = ev[party .. "Flags"], ev[party .. "GUID"]
       if type(flags) == "number" and bit.band(flags, hostilePlayer) == hostilePlayer and guid then sight(guid, now) end
     end
+  elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+    -- PLAYER_ALIVE also fires on release to ghost; still the same death then.
+    if not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then deathRecorded = false end
   elseif event == "PLAYER_DEAD" then
     if cleuRegistered then
       local ctx = C.context()
@@ -411,6 +420,7 @@ end
 
 frame:SetScript("OnEvent", function(_, event, ...) pcall(handle, event, ...) end)
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "COMBAT_LOG_EVENT_UNFILTERED", "PLAYER_DEAD",
+  "PLAYER_ALIVE", "PLAYER_UNGHOST",
   "DUEL_REQUESTED", "DUEL_FINISHED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
   "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "GROUP_LEFT" }) do
   if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then

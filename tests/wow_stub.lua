@@ -338,6 +338,12 @@ env.fire = function(event, ...)
   end
 end
 
+-- A real death follows being alive; revive first so tests model one death per life.
+env.die = function()
+  env.fire("PLAYER_UNGHOST")
+  env.fire("PLAYER_DEAD")
+end
+
 env.advance = function(seconds)
   local snapshot = {}
   for i, f in ipairs(objects) do snapshot[i] = f end

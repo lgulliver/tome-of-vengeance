@@ -234,14 +234,14 @@ for _, retail in ipairs({ true, false }) do
   check(ns.UI.Toast.queueLength() == 2, "two toasts remain after 4s")
 
   cleu("SPELL_DAMAGE", "E1", "Fizz-Away", enemy, "ME", "Hero", 0x511)
-  env.fire("PLAYER_DEAD")
+  env.die()
   check(db.total.deaths == 1, "damage attributed")
   check(ns.App.outingState().me.deaths == 1, "CLEU death credits outing")
 
   local lookup = env.GetPlayerInfoByGUID
   env.GetPlayerInfoByGUID = function() return nil end
   cleu("SWING_DAMAGE", "E2", "Unknown-Elsewhere", enemy, "ME", "Hero", 0x511)
-  env.fire("PLAYER_DEAD")
+  env.die()
   check(db.players.E2.name == "Unknown" and db.players.E2.realm == "Elsewhere", "uncached death preserves realm")
   env.GetPlayerInfoByGUID = lookup
 
@@ -256,14 +256,14 @@ for _, retail in ipairs({ true, false }) do
     cleu("PARTY_KILL", "ME", "Hero", 0x511, "E1", "Fizz-Away", enemy)
     cleu("SPELL_DAMAGE", "E1", "Fizz-Away", enemy, "ME", "Hero", 0x511)
     env.fire("DUEL_FINISHED")
-    env.fire("PLAYER_DEAD")
+    env.die()
     env.Ambiguate = nil
   end
   check(db.total.kills == kills and db.total.deaths == deaths, "cross-realm duel excluded")
 
   while db.players.E1.deaths < 3 do
     cleu("SPELL_DAMAGE", "E1", "Fizz-Away", enemy, "ME", "Hero", 0x511)
-    env.fire("PLAYER_DEAD")
+    env.die()
   end
   local soundCount = #sounds
   db.settings.sound = false
@@ -468,11 +468,19 @@ do
     recapId = id
     return { { sourceGUID = "E1", sourceName = "Fizz", sourceFlags = 0x10548, timestamp = 5 } }
   end }
-  env.fire("PLAYER_DEAD")
+  env.die()
   check(recapId == 18 and db.total.deaths == 1 and db.players.E1.deaths == 1, "recap death recorded")
+  env.fire("PLAYER_DEAD")
+  env.fire("PLAYER_DEAD")
+  check(db.total.deaths == 1 and db.players.E1.deaths == 1, "repeated PLAYER_DEAD counts one death")
+  env.UnitIsDeadOrGhost = function() return true end
+  env.fire("PLAYER_ALIVE")
+  env.fire("PLAYER_DEAD")
+  check(db.total.deaths == 1, "release to ghost is still the same death")
+  env.UnitIsDeadOrGhost = nil
   check(ns.App.outingState().me.deaths == 1, "recap death credits outing")
   env.C_DeathRecap.GetRecapEvents = function() return {} end
-  env.fire("PLAYER_DEAD")
+  env.die()
   check(db.total.deaths == 1, "empty recap records nothing")
 
   for _, section in ipairs({ "races", "classes", "nemeses", "guilds", "ledger", "titles", "settings" }) do
@@ -1101,11 +1109,11 @@ for _, restricted in ipairs({ false, true }) do
     env.C_DeathRecap = { GetRecapEvents = function()
       return { { sourceGUID = "E1", sourceName = "Fizz", sourceFlags = 0x10548, timestamp = 5 } }
     end }
-    env.fire("PLAYER_DEAD")
+    env.die()
   else
     env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
     env.fire("COMBAT_LOG_EVENT_UNFILTERED")
-    env.fire("PLAYER_DEAD")
+    env.die()
   end
   check(rec.deaths == 2 and marker:IsShown(), "recorded death restores debt marker live")
   rec.deaths = 3
@@ -1222,7 +1230,7 @@ do
   end
   local function death()
     env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
-    env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.fire("PLAYER_DEAD")
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die()
   end
   local function kill()
     env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
@@ -1476,7 +1484,7 @@ do
   env.roster = { { name = "Hero", guild = true, leader = true } }
   ns.App.startOuting()
   env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
-  env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.fire("PLAYER_DEAD")
+  env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die()
   env.elapse(9)
   local count = 0
   for _, sent in ipairs(env.sent) do
