@@ -1,5 +1,43 @@
 local _, ns = ...
 
+local C_Secrets_HasSecretRestrictions = C_Secrets and C_Secrets.HasSecretRestrictions
+local C_ChatInfo_RegisterAddonMessagePrefix = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix
+local C_ChatInfo_SendAddonMessage = C_ChatInfo and C_ChatInfo.SendAddonMessage
+local registerSuccess = Enum and Enum.RegisterAddonMessagePrefixResult and Enum.RegisterAddonMessagePrefixResult.Success
+local sendSuccess = Enum and Enum.SendAddonMessageResult and Enum.SendAddonMessageResult.Success
+local WOW_PROJECT_ID = WOW_PROJECT_ID
+local WOW_PROJECT_MAINLINE = WOW_PROJECT_MAINLINE
+local GetClientDisplayExpansionLevel = GetClientDisplayExpansionLevel
+local GetBuildInfo = GetBuildInfo
+local UnitGUID = UnitGUID
+local UnitName = UnitName
+local GetRealmName = GetRealmName
+local UnitFactionGroup = UnitFactionGroup
+local GetPlayerInfoByGUID = GetPlayerInfoByGUID
+local UnitIsVisible = UnitIsVisible
+local UnitLevel = UnitLevel
+local GetGuildInfo = GetGuildInfo
+local IsInInstance = IsInInstance
+local GetRealZoneText = GetRealZoneText
+local GetSubZoneText = GetSubZoneText
+local time = time
+local GetTime = GetTime
+local issecretvalue = issecretvalue
+local PlaySound = PlaySound
+local SOUNDKIT = SOUNDKIT
+local CombatLogGetCurrentEventInfo = CombatLogGetCurrentEventInfo
+local IsInGroup = IsInGroup
+local IsInRaid = IsInRaid
+local LE_PARTY_CATEGORY_HOME = LE_PARTY_CATEGORY_HOME
+local LE_PARTY_CATEGORY_INSTANCE = LE_PARTY_CATEGORY_INSTANCE
+local GetNumGroupMembers = GetNumGroupMembers
+local UnitIsInMyGuild = UnitIsInMyGuild
+local UnitIsGroupLeader = UnitIsGroupLeader
+local UnitIsGroupAssistant = UnitIsGroupAssistant
+local GetServerTime = GetServerTime
+local GetNormalizedRealmName = GetNormalizedRealmName
+local GetPVPSessionStats = GetPVPSessionStats
+
 local Compat = {}
 ns.Compat = Compat
 
@@ -21,8 +59,8 @@ end
 -- Midnight-engine clients (Retail 12.x, Forever) forbid addons from registering
 -- the combat log; trying raises the "blocked from an action" popup even under pcall.
 function Compat.combatLogAllowed()
-  if C_Secrets and C_Secrets.HasSecretRestrictions then
-    local ok, restricted = pcall(C_Secrets.HasSecretRestrictions)
+  if C_Secrets_HasSecretRestrictions then
+    local ok, restricted = pcall(C_Secrets_HasSecretRestrictions)
     if not ok or restricted then return false end
   end
   return CombatLogGetCurrentEventInfo ~= nil
@@ -98,7 +136,7 @@ function Compat.normalizeName(name)
     local realm = GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName and GetRealmName() or ""
     name = name .. "-" .. realm
   end
-  return name:gsub("%s", "")
+  return (name:gsub("%s", ""))
 end
 
 local function unitName(unit)
@@ -112,11 +150,11 @@ function Compat.me() return unitName("player") end
 function Compat.outingTime() return GetServerTime and GetServerTime() or time and time() or 0 end
 
 function Compat.registerOutingPrefix()
-  if not C_ChatInfo or not C_ChatInfo.RegisterAddonMessagePrefix then return false end
-  local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, ns.Outing.PREFIX)
+  if not C_ChatInfo_RegisterAddonMessagePrefix then return false end
+  local ok, result = pcall(C_ChatInfo_RegisterAddonMessagePrefix, ns.Outing.PREFIX)
   if not ok or result == false then return false end
-  local values = Enum and Enum.RegisterAddonMessagePrefixResult
-  return type(result) ~= "number" or (values and result == values.Success) or false
+  local success = registerSuccess
+  return type(result) ~= "number" or (success ~= nil and result == success) or false
 end
 
 -- Bind signatures to the normalized wire identity, including short local senders.
@@ -130,11 +168,11 @@ end
 
 function Compat.sendOuting(text)
   local channel = Compat.groupChannel()
-  if not channel or not text or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return false end
-  local ok, result = pcall(C_ChatInfo.SendAddonMessage, ns.Outing.PREFIX, text, channel)
+  if not channel or not text or not C_ChatInfo_SendAddonMessage then return false end
+  local ok, result = pcall(C_ChatInfo_SendAddonMessage, ns.Outing.PREFIX, text, channel)
   if not ok or result == false then return false end
-  local values = Enum and Enum.SendAddonMessageResult
-  return type(result) ~= "number" or (values and result == values.Success) or false
+  local success = sendSuccess
+  return type(result) ~= "number" or (success ~= nil and result == success) or false
 end
 
 function Compat.senderAuth(sender)

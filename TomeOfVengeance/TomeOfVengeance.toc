@@ -11,6 +11,7 @@ Data/Classes.lua
 Data/Titles.lua
 Data/Sounds.lua
 Core/Display.lua
+Core/Util.lua
 Core/Store.lua
 Core/Roster.lua
 Core/Attribution.lua
@@ -22,7 +23,6 @@ Core/Record.lua
 Core/Sprees.lua
 Core/Outing.lua
 Core/Grudges.lua
-# Compat.lua, UI files, and TomeOfVengeance.lua follow Core as implemented.
 Compat.lua
 UI/Theme.lua
 UI/Widgets.lua

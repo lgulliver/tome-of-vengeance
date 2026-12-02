@@ -7,6 +7,7 @@ end
 
 local function sealFixture(state)
   local ns = {}
+  assert(loadfile("TomeOfVengeance/Core/Util.lua"))("TomeOfVengeance", ns)
   assert(loadfile("TomeOfVengeance/Core/Outing.lua"))("TomeOfVengeance", ns)
   state.seq = state.seq or 0
   return ns.Outing.save(state)
@@ -238,12 +239,11 @@ for _, retail in ipairs({ true, false }) do
   check(db.total.deaths == 1, "damage attributed")
   check(ns.App.outingState().me.deaths == 1, "CLEU death credits outing")
 
-  local lookup = env.GetPlayerInfoByGUID
-  env.GetPlayerInfoByGUID = function() return nil end
+  env.setAPI("GetPlayerInfoByGUID", function() return nil end)
   cleu("SWING_DAMAGE", "E2", "Unknown-Elsewhere", enemy, "ME", "Hero", 0x511)
   env.die()
   check(db.players.E2.name == "Unknown" and db.players.E2.realm == "Elsewhere", "uncached death preserves realm")
-  env.GetPlayerInfoByGUID = lookup
+  env.resetAPI("GetPlayerInfoByGUID")
 
   env.secret = "E1"
   cleu("PARTY_KILL", "ME", "Hero", 0x511, "E1", "Fizz-Away", enemy)
@@ -382,29 +382,32 @@ for _, retail in ipairs({ true, false }) do
   local identity = ns.Compat.who("E1", "Fizz-Away")
   check(identity.raceID == 7 and identity.faction == "Alliance" and identity.className == "Mage", "identity metadata")
 
-  env.IsInInstance = function() return true, "pvp" end
+  env.setAPI("IsInInstance", function() return true, "pvp" end)
   check(ns.Compat.context().kind == "battleground", "battleground context")
-  env.IsInInstance = function() return true, "arena" end
+  env.setAPI("IsInInstance", function() return true, "arena" end)
   check(ns.Compat.context().kind == "arena", "arena context")
 
   ns.Compat.playSound("MISSING")
   check(env.sounds[1][1] == 8959 and env.sounds[1][2] == "Master", "sound fallback")
 
-  env.GetPlayerInfoByGUID = nil
+  env.setAPI("GetPlayerInfoByGUID", nil)
   identity = ns.Compat.who("E3", "Uncached-Away")
   check(identity.name == "Uncached" and identity.realm == "Away" and identity.raceFile == nil, "missing lookup API")
 
-  env.GetPlayerInfoByGUID = function() error("uncached API error") end
+  env.setAPI("GetPlayerInfoByGUID", function() error("uncached API error") end)
   check(pcall(env.fire, "COMBAT_LOG_EVENT_UNFILTERED"), "handler errors contained")
 
   env.GetClientDisplayExpansionLevel = nil
   env.GetBuildInfo = function() return "1.60", "", "", 16001 end
-  check(ns.Compat.expansion() == 0, "Forever expansion fallback")
+  local fallback = {}
+  setfenv(assert(loadfile("TomeOfVengeance/Compat.lua")), env)("TomeOfVengeance", fallback)
+  check(fallback.Compat.expansion() == 0, "Forever expansion fallback")
 
   env.GetBuildInfo = function() return "5.5", "", "", 50504 end
-  check(ns.Compat.expansion() == 4, "Classic expansion fallback")
+  setfenv(assert(loadfile("TomeOfVengeance/Compat.lua")), env)("TomeOfVengeance", fallback)
+  check(fallback.Compat.expansion() == 4, "Classic expansion fallback")
 
-  env.PlaySound = function() error("sound unavailable") end
+  env.setAPI("PlaySound", function() error("sound unavailable") end)
   check(pcall(ns.Compat.playSound, "MISSING"), "sound errors contained")
 
   print("PASS smoke " .. (retail and "Retail" or "Classic"))
@@ -437,15 +440,14 @@ do
   env.fire("PLAYER_TARGET_CHANGED")
   env.fire("UNIT_DIED", "E1")
   check(db.total.kills == 1 and db.players.E1.kills == 1, "engaged death counts as kill")
-  local unitGUID = env.UnitGUID
-  env.UnitGUID = function(unit) return unit == "player" and "ME" or nil end
+  env.setAPI("UnitGUID", function(unit) return unit == "player" and "ME" or nil end)
   env.fire("UNIT_DIED", "E1")
   check(db.total.kills == 1, "one kill per engagement")
-  env.UnitGUID = unitGUID
+  env.resetAPI("UnitGUID")
 
   -- With the honorable-kill counter, a death only counts once it ticks.
   local sessionKills = 4
-  env.GetPVPSessionStats = function() return sessionKills, 0 end
+  env.setAPI("GetPVPSessionStats", function() return sessionKills, 0 end)
   env.fire("PLAYER_TARGET_CHANGED")
   env.fire("UNIT_DIED", "E1")
   check(db.total.kills == 1, "kill held until the counter ticks")
@@ -459,27 +461,27 @@ do
   env.fire("UNIT_DIED", "E1")
   env.fire("PLAYER_PVP_KILLS_CHANGED")
   check(db.total.kills == 2, "death without a tick is not a kill")
-  env.GetPVPSessionStats = nil
+  env.setAPI("GetPVPSessionStats", nil)
 
   -- Deaths: killer read from the death recap.
-  env.GetDeathRecapLink = function() return "|cff71d5ff|Hdeath:18|h[You died.]|h" end
+  env.setAPI("GetDeathRecapLink", function() return "|cff71d5ff|Hdeath:18|h[You died.]|h" end)
   local recapId
-  env.C_DeathRecap = { GetRecapEvents = function(id)
+  env.setAPI("C_DeathRecap.GetRecapEvents", function(id)
     recapId = id
     return { { sourceGUID = "E1", sourceName = "Fizz", sourceFlags = 0x10548, timestamp = 5 } }
-  end }
+  end)
   env.die()
   check(recapId == 18 and db.total.deaths == 1 and db.players.E1.deaths == 1, "recap death recorded")
   env.fire("PLAYER_DEAD")
   env.fire("PLAYER_DEAD")
   check(db.total.deaths == 1 and db.players.E1.deaths == 1, "repeated PLAYER_DEAD counts one death")
-  env.UnitIsDeadOrGhost = function() return true end
+  env.setAPI("UnitIsDeadOrGhost", function() return true end)
   env.fire("PLAYER_ALIVE")
   env.fire("PLAYER_DEAD")
   check(db.total.deaths == 1, "release to ghost is still the same death")
-  env.UnitIsDeadOrGhost = nil
+  env.setAPI("UnitIsDeadOrGhost", nil)
   check(ns.App.outingState().me.deaths == 1, "recap death credits outing")
-  env.C_DeathRecap.GetRecapEvents = function() return {} end
+  env.setAPI("C_DeathRecap.GetRecapEvents", function() return {} end)
   env.die()
   check(db.total.deaths == 1, "empty recap records nothing")
 
@@ -570,7 +572,9 @@ do
   check(ns.Outing.isActive(ns.App.outingState()) and ns.App.outingState().me.kills == 2, "same-id rejoin keeps tally; short sender normalized")
   check(ns.Compat.groupChannel() == "PARTY", "party uses home PARTY")
   env.C_ChatInfo = nil
-  check(not ns.Compat.sendOuting("test") and not ns.Compat.registerOutingPrefix(), "missing comms API guarded")
+  local missing = { Outing = ns.Outing }
+  setfenv(assert(loadfile("TomeOfVengeance/Compat.lua")), env)("TomeOfVengeance", missing)
+  check(not missing.Compat.sendOuting("test") and not missing.Compat.registerOutingPrefix(), "missing comms API guarded")
   print("PASS smoke Outing comms")
 end
 
@@ -1106,9 +1110,9 @@ for _, restricted in ipairs({ false, true }) do
   end
   check(rec.kills == 1 and not marker:IsShown(), "recorded kill clears even score live")
   if restricted then
-    env.C_DeathRecap = { GetRecapEvents = function()
+    env.setAPI("C_DeathRecap.GetRecapEvents", function()
       return { { sourceGUID = "E1", sourceName = "Fizz", sourceFlags = 0x10548, timestamp = 5 } }
-    end }
+    end)
     env.die()
   else
     env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
@@ -1139,14 +1143,14 @@ for _, restricted in ipairs({ false, true }) do
   ns.App.db.players.E1, env.secret = saved, nil
   setmetatable(ns.App.db.players, nil)
   ns.UI.Plates.show("nameplate1")
-  env.UnitCanAttack = function() return false end
+  env.setAPI("UnitCanAttack", function() return false end)
   ns.UI.Plates.show("nameplate1")
   check(not marker:IsShown(), "friendly units skipped")
-  env.UnitCanAttack = function() return true end
-  env.UnitIsPlayer = function() return false end
+  env.resetAPI("UnitCanAttack")
+  env.setAPI("UnitIsPlayer", function() return false end)
   ns.UI.Plates.show("nameplate1")
   check(not marker:IsShown(), "NPC plates skipped")
-  env.UnitIsPlayer = function() return true end
+  env.resetAPI("UnitIsPlayer")
   ns.UI.Plates.show("nameplate1")
   env.nameplates.nameplate1 = nil
   env.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
@@ -1343,6 +1347,7 @@ do
   check(anns[1] and anns[1].title == "Guild grudge: Fizz-Away slew Bob", "creation toast follows realm display")
   receive("G", 2, 2); check(#anns == 1, "repeat update does not repeat creation toast")
   env.advance(10)
+  env.elapse(5)
   local sounds = #env.sounds
   receive("A", 3)
   check(anns[2].title == "Avenged Bob!" and anns[2].reason == "By Bob", "received revenge credits avenger")
@@ -1388,7 +1393,7 @@ end
 for _, tampered in ipairs({ false, true }) do
   local env = dofile("tests/wow_stub.lua")
   local private = {}
-  for _, file in ipairs({ "Outing", "Grudges" }) do
+  for _, file in ipairs({ "Util", "Outing", "Grudges" }) do
     assert(loadfile("TomeOfVengeance/Core/" .. file .. ".lua"))("TomeOfVengeance", private)
   end
   local state = private.Grudges.new()
@@ -1444,7 +1449,7 @@ do
   local env = dofile("tests/wow_stub.lua")
   env.math = setmetatable({ random = function() return 0 end }, { __index = math })
   local private = {}
-  for _, file in ipairs({ "Outing", "Grudges" }) do
+  for _, file in ipairs({ "Util", "Outing", "Grudges" }) do
     assert(loadfile("TomeOfVengeance/Core/" .. file .. ".lua"))("TomeOfVengeance", private)
   end
   local state = private.Grudges.new()
@@ -1636,6 +1641,117 @@ do
   kill()
   check(#anns == 1 and ns.App.db.bestSpree == 1, "erase also resets runtime streak")
   print("PASS smoke personal sprees reload best-ever and erase")
+end
+
+-- Review regressions run independently so every failing boundary is visible.
+do
+  local failures = {}
+  local function regression(name, fn)
+    local ok, err = pcall(fn)
+    if not ok then failures[#failures + 1] = name .. ": " .. tostring(err) end
+  end
+  local function grouped()
+    local env = dofile("tests/wow_stub.lua")
+    env.homeGroup, env.homeRaid, env.leader = true, true, true
+    env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true } }
+    return env, loadAddon(env)
+  end
+  regression("cached APIs resist post-load overrides", function()
+    local env, ns = grouped()
+    local now = ns.Compat.outingTime()
+    env.GetServerTime = function() return 999999 end
+    env.UnitIsGroupLeader = function() return false end
+    env.C_ChatInfo.SendAddonMessage = function() error("replaced send") end
+    env.CombatLogGetCurrentEventInfo = function() error("replaced CLEU") end
+    check(ns.Compat.outingTime() == now, "time changed through global")
+    ns.App.startOuting()
+    check(ns.Outing.isActive(ns.App.outingState()) and #env.sent > 0, "auth/send changed through global")
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+    check(ns.App.db.total.kills == 1, "CLEU changed through global")
+  end)
+  regression("reset clears outing", function()
+    local env, ns = grouped(); ns.App.startOuting()
+    env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
+    check(not ns.Outing.isActive(ns.App.outingState()) and ns.App.outingState().id == nil, "old outing survived reset")
+  end)
+  regression("reset then new outing retains gossip tracking", function()
+    local env, ns = grouped(); ns.App.startOuting()
+    env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
+    env.elapse(1); ns.App.startOuting()
+    strictCalls(env)
+    env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die(); env.elapse(1)
+    check(ns.App.grudgeState().open.E1, "reset disabled new grudge")
+  end)
+  regression("explicit board toggle outside outing", function()
+    local env, ns = grouped()
+    env.SlashCmdList.TOMEOFVENGEANCE("outing")
+    check(ns.UI.OutingBoard.frame:IsShown(), "empty board hidden")
+  end)
+  regression("UI failure preserves kill and death credit", function()
+    local env, ns = grouped(); ns.App.startOuting()
+    ns.UI.Plates.refresh = function() error("broken plates") end
+    ns.UI.OutingPage.refresh = function() error("broken page") end
+    env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die()
+    check(ns.App.db.outing.me.deaths == 1, "UI lost outing death")
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+    check(ns.App.db.outing.me.kills == 1 and ns.App.db.bestSpree == 1, "UI lost outing kill")
+  end)
+  regression("idle tick keeps saved snapshot and page", function()
+    local env, ns = grouped(); ns.App.startOuting(); env.elapse(2)
+    ns.UI.Book.open("outing")
+    local saved = ns.App.db.outing
+    local refreshes = 0
+    local refresh = ns.UI.OutingPage.refresh
+    ns.UI.OutingPage.refresh = function() refreshes = refreshes + 1; refresh() end
+    env.elapse(1)
+    check(ns.App.db.outing == saved and refreshes == 0, "idle tick resealed/rebuilt")
+    local duration = ns.UI.OutingBoard.frame.duration:GetText()
+    env.elapse(60)
+    check(refreshes == 0, "heartbeat rebuilt unchanged page")
+    check(ns.UI.OutingBoard.frame.duration:GetText() ~= duration, "duration stopped updating")
+  end)
+  regression("grudge seals throttled and logout forced", function()
+    local env, ns = grouped(); ns.App.startOuting()
+    local saves = 0; local save = ns.Grudges.save
+    ns.Grudges.save = function(...) saves = saves + 1; return save(...) end
+    for i = 1, 3 do
+      local text = ns.Grudges.encode({ kind = "G", guid = "E" .. i, createdAt = 1000,
+        at = 1000, count = 1, victim = "Bob-Home", enemyName = "Foe", classFile = "MAGE", seq = i }, "Bob-Home")
+      env.fire("CHAT_MSG_ADDON", "TOVOUT", text, "RAID", "Bob")
+    end
+    check(saves <= 1, "every grudge resealed")
+    env.fire("PLAYER_LOGOUT")
+    check(ns.App.db.grudges.open.E3, "logout missed dirty grudge")
+  end)
+  regression("grudge alert rate limited per sender", function()
+    local env, ns = grouped(); ns.App.startOuting()
+    local alerts = 0
+    ns.UI.Toast.show = function(ann) if ann.kind == "grudge" or ann.kind == "avenged" then alerts = alerts + 1 end end
+    for i = 1, 3 do
+      env.fire("CHAT_MSG_ADDON", "TOVOUT", ns.Grudges.encode({ kind = "G", guid = "R" .. i,
+        createdAt = 1000, at = 1000, count = 1, victim = "Bob-Home", enemyName = "Foe",
+        classFile = "MAGE", seq = i }, "Bob-Home"), "RAID", "Bob")
+    end
+    check(alerts == 1, "sender flooded alerts")
+  end)
+  regression("normalizeName has one return", function()
+    local _, ns = grouped()
+    check(select("#", ns.Compat.normalizeName("Bob-Home Realm")) == 1, "gsub count escaped")
+  end)
+  regression("missing bit CLEU path remains safe", function()
+    local env = dofile("tests/wow_stub.lua"); env.bit = false
+    local ns = loadAddon(env); strictCalls(env)
+    env.cleu = { 0, "SPELL_CAST_SUCCESS", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+    check(ns.App.db.total.kills == 0, "cast credited")
+  end)
+  for _, err in ipairs(failures) do output("FAIL review smoke " .. err) end
+  check(#failures == 0, #failures .. " review smoke failures")
+  print("PASS smoke review regressions")
 end
 
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

@@ -18,8 +18,9 @@ function Nemesis.list(db)
   local list = {}
   for guid, rec in pairs(db.players) do
     if Nemesis.is(rec, db.settings.nemesisThreshold) then
-      rec.guid = guid
-      list[#list + 1] = rec
+      local row = ns.CoreUtil.copy(rec)
+      row.guid = guid
+      list[#list + 1] = row
     end
   end
   table.sort(list, function(a, b)

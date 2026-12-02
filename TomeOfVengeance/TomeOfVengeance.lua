@@ -1,5 +1,25 @@
 local addon, ns = ...
 
+local C_DeathRecap_GetRecapEvents = C_DeathRecap and C_DeathRecap.GetRecapEvents
+local C_ChatInfo_SendChatMessage = C_ChatInfo and C_ChatInfo.SendChatMessage
+local C_Timer_After = C_Timer and C_Timer.After
+local C_Timer_NewTicker = C_Timer and C_Timer.NewTicker
+local band = bit and bit.band
+local UnitGUID = UnitGUID
+local UnitName = UnitName
+local GetTime = GetTime
+local CreateFrame = CreateFrame
+local Ambiguate = Ambiguate
+local UnitIsPlayer = UnitIsPlayer
+local UnitCanAttack = UnitCanAttack
+local CombatLogGetCurrentEventInfo = CombatLogGetCurrentEventInfo
+local StaticPopup_Show = StaticPopup_Show
+local hooksecurefunc = hooksecurefunc
+local StartDuel = StartDuel
+local SendChatMessage = SendChatMessage
+local UnitIsDeadOrGhost = UnitIsDeadOrGhost
+local GetDeathRecapLink = GetDeathRecapLink
+
 local App = {}
 ns.App = App
 local C = ns.Compat
@@ -22,31 +42,31 @@ local O, G, S = ns.Outing, ns.Grudges, ns.Sprees
 local spree, spreeSeen, spreeSession = S.new(), {}, nil
 local outingTicker, lastTally, lastPayload, sendingId
 local outing, grudges = {}, G.new()
-local grudgeQueue, grudgeLive, grudgeHeard, grudgeSession = {}, {}, {}, nil
+local grudgeQueue, grudgeLive, grudgeSession = {}, {}, nil
 local grudgeReady, grudgeLast = 0, nil
+local grudgeDirty, grudgeSavedAt, grudgeAlerts = false, nil, {}
+local heardCache = G.heardSet()
 function App.grudgeState() return grudges end
-local function saveGrudges() App.db.grudges = G.save(grudges) end
-local function grudgeMe() return C.me() or outing.meName end
-local function grudgeKey(rec)
-  local key = rec.kind .. ":" .. rec.guid .. ":" .. rec.createdAt
-  if rec.kind == "G" then
-    key = key .. ":" .. rec.at .. ":" .. rec.count .. ":" .. rec.victim .. ":" .. rec.enemyName .. ":" .. rec.classFile
+local function saveGrudges(force)
+  grudgeDirty = true
+  local now = C.outingTime()
+  if force or not grudgeSavedAt or now - grudgeSavedAt >= 10 then
+    App.db.grudges = G.save(grudges)
+    grudgeDirty, grudgeSavedAt = false, now
   end
-  return key
 end
+local function grudgeMe() return C.me() or outing.meName end
+local function grudgeKey(rec) return G.gossipKey(rec, grudgeMe()) end
+local function heard(rec) heardCache:add(grudgeKey(rec)) end
 local function beginGrudgeSync()
-  grudgeSession, grudgeQueue, grudgeLive, grudgeHeard = outing.id, {}, {}, {}
+  grudgeSession, grudgeQueue, grudgeLive = outing.id, {}, {}
   grudgeReady = C.outingTime() + math.random(0, 10)
-  -- Tombstones first: stale open records must not briefly revive grudges.
-  for _, rec in pairs(grudges.tombstones) do grudgeQueue[#grudgeQueue + 1] = rec end
-  table.sort(grudgeQueue, function(a, b) return grudgeKey(a) < grudgeKey(b) end)
-  local open = {}
-  for _, rec in pairs(grudges.open) do open[#open + 1] = rec end
-  table.sort(open, function(a, b) return grudgeKey(a) < grudgeKey(b) end)
-  for _, rec in ipairs(open) do grudgeQueue[#grudgeQueue + 1] = rec end
+  heardCache = G.heardSet()
+  -- Recent tombstones first, then open grudges; bounded independently of storage.
+  grudgeQueue = G.sync(grudges, C.outingTime())
 end
 local function transmitGrudge(rec, now)
-  local payload = G.encode(G.message(grudges, rec), grudgeMe())
+  local payload = G.encode(G.message(grudges, rec, now), grudgeMe())
   saveGrudges()
   grudgeLast = now
   return C.sendOuting(payload)
@@ -60,11 +80,11 @@ local function grudgeTick(now)
     local rec = queue[1]
     if not rec then return end
     local current = rec.kind == "G" and grudges.open[rec.guid]
-      or grudges.tombstones[rec.guid .. ":" .. string.format("%.0f", rec.createdAt)]
-    if current ~= rec or grudgeHeard[grudgeKey(rec)] then table.remove(queue, 1)
+      or grudges.tombstones[G.token(rec.guid, rec.createdAt)]
+    if current ~= rec or heardCache:has(grudgeKey(rec)) then table.remove(queue, 1)
     else
       if transmitGrudge(rec, now) then
-        grudgeHeard[grudgeKey(rec)] = true
+        heard(rec)
         table.remove(queue, 1)
       end
       return
@@ -76,13 +96,18 @@ local function queueGrudge(rec)
   if grudgeSession ~= outing.id then beginGrudgeSync() end
   -- Live changes bypass only their own delay, preserving jitter for old gossip.
   if rec.kind == "A" and transmitGrudge(rec, C.outingTime()) then
-    grudgeHeard[grudgeKey(rec)] = true
+    heard(rec)
     return
   end
   table.insert(grudgeLive, 1, rec)
 end
-local function announceGrudge(event, rec)
+local function announceGrudge(event, rec, sender)
   if not rec then return end
+  if sender and (event == "created" or event == "avenged") then
+    local now = C.outingTime()
+    if grudgeAlerts[sender] and now - grudgeAlerts[sender] < 5 then return end
+    grudgeAlerts[sender] = now
+  end
   local realm = (grudgeMe() or ""):match("^[^-]+%-(.+)$")
   local function name(value) return ns.Display.name(value, nil, realm) end
   if event == "created" and rec.victim ~= grudgeMe() then
@@ -96,8 +121,8 @@ local function announceGrudge(event, rec)
 end
 local function refreshGrudges()
   saveGrudges()
-  if ns.UI.Plates then ns.UI.Plates.refresh() end
-  if ns.UI.OutingPage then ns.UI.OutingPage.refresh() end
+  if ns.UI.Plates then pcall(ns.UI.Plates.refresh) end
+  if ns.UI.OutingPage then pcall(ns.UI.OutingPage.refresh) end
 end
 function App.outingState() return outing end
 local function saveOuting() App.db.outing = O.save(outing) end
@@ -107,9 +132,9 @@ function App.refreshOuting(event)
   saveOuting()
   if O.isActive(outing) then
     if event == "started" or event == "joined" or event == "resumed" then beginGrudgeSync() end
-  else grudgeSession, grudgeQueue, grudgeLive, grudgeHeard = nil, {}, {}, {} end
-  if ns.UI.OutingBoard then ns.UI.OutingBoard.refresh(event) end
-  if ns.UI.OutingPage then ns.UI.OutingPage.refresh() end
+  else grudgeSession, grudgeQueue, grudgeLive = nil, {}, {} end
+  if ns.UI.OutingBoard then pcall(ns.UI.OutingBoard.refresh, event) end
+  if ns.UI.OutingPage then pcall(ns.UI.OutingPage.refresh) end
   if event == "started" or event == "joined" then
     App.announce({ { kind = "outing", header = "Tome of Vengeance",
       title = event == "started" and "Guild outing started" or "Joined guild outing" } })
@@ -170,7 +195,7 @@ function App.stopOuting()
     state.pendingStops[msg.id] = { tally = payload, stop = stopPayload, attemptedAt = now }
   end
   if App.db.settings.outingSummary and ns.UI.OutingBoard then
-    local post = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    local post = C_ChatInfo_SendChatMessage or SendChatMessage
     if post then pcall(post, ns.UI.OutingBoard.summary(state), "GUILD") end
   end
   App.refreshOuting("ended")
@@ -180,6 +205,7 @@ local function outingTick()
   if not App.db then return end
   local state, now = outing, C.outingTime()
   retryStops(now)
+  if grudgeDirty and (not grudgeSavedAt or now - grudgeSavedAt >= 10) then saveGrudges() end
   if O.isActive(state) then
     if not C.groupChannel() then
       O.leaveGroup(state, now)
@@ -194,10 +220,13 @@ local function outingTick()
       if heartbeat and state.starter == C.me() and now - state.startedAt < O.RESEND_START then
         send(O.message(state, "S"))
       end
+      local changed = sendingId ~= state.id or payload ~= lastPayload
       tally(now)
+      if changed then App.refreshOuting() end
     end
   end
-  App.refreshOuting()
+  if ns.UI.OutingBoard then pcall(ns.UI.OutingBoard.tick) end
+  if ns.UI.OutingPage then pcall(ns.UI.OutingPage.tick) end
 end
 
 local function short(name)
@@ -227,10 +256,10 @@ local function unitSight(unit)
 end
 
 local function recapEvents()
-  if not C_DeathRecap or not C_DeathRecap.GetRecapEvents then return end
+  if not C_DeathRecap_GetRecapEvents then return end
   local link = GetDeathRecapLink and GetDeathRecapLink()
   local id = type(link) == "string" and not C.isSecret(link) and tonumber(link:match("death:(%d+)"))
-  return C_DeathRecap.GetRecapEvents(id)
+  return C_DeathRecap_GetRecapEvents(id)
 end
 
 local function refreshPlates()
@@ -245,19 +274,19 @@ local function recordDeath(result, ctx)
   if deathRecorded then return end
   deathRecorded = true
   local entry = names[result.who.guid]
-  App.announce(ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx))
+  local announcements = ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx)
   local who = App.db.players[result.who.guid] or result.who
   local enemyName = who.name
   if enemyName and not enemyName:find("-", 1, true) and who.realm and who.realm ~= "" then
     enemyName = enemyName .. "-" .. who.realm
   end
-  local rec = G.create(grudges, { guid = result.who.guid, name = enemyName, classFile = who.classFile },
-    grudgeMe(), C.outingTime(), O.isActive(outing))
-  if rec then queueGrudge(rec); refreshGrudges() end
-  refreshPlates()
   S.death(spree)
   ns.Outing.credit(outing, "deaths", enemyName or "Unknown")
   saveOuting()
+  App.announce(announcements)
+  local rec = G.create(grudges, { guid = result.who.guid, name = enemyName, classFile = who.classFile },
+    grudgeMe(), C.outingTime(), O.isActive(outing))
+  if rec then queueGrudge(rec); refreshGrudges() else refreshPlates() end
 end
 
 -- The recap can fill in a moment after death.
@@ -265,20 +294,20 @@ local function recapDeath(retry)
   local ctx = C.context()
   local result = ns.CombatLog.fromRecap(combat, recapEvents())
   if result then return recordDeath(result, ctx) end
-  if retry and C_Timer and C_Timer.After then C_Timer.After(1, function() pcall(recapDeath, false) end) end
+  if retry and C_Timer_After then C_Timer_After(1, function() pcall(recapDeath, false) end) end
 end
 
 local function credit(held)
-  App.announce(ns.Record.kill(App.db, held.who, held.ctx))
+  local announcements = ns.Record.kill(App.db, held.who, held.ctx)
   local tier = S.kill(spree)
   App.db.bestSpree = spree.best
+  ns.Outing.credit(outing, "kills")
+  saveOuting()
+  App.announce(announcements)
   if tier then App.announce({ { kind = "spree", header = "Tome of Vengeance",
     title = tier .. "! (" .. spree.streak .. ")" } }) end
   local rec = G.avenge(grudges, held.who.guid, grudgeMe(), C.outingTime())
-  if rec then queueGrudge(rec); refreshGrudges(); announceGrudge("avenged", rec) end
-  refreshPlates()
-  ns.Outing.credit(outing, "kills")
-  saveOuting()
+  if rec then queueGrudge(rec); refreshGrudges(); announceGrudge("avenged", rec) else refreshPlates() end
 end
 
 local function handle(event, ...)
@@ -290,7 +319,7 @@ local function handle(event, ...)
     local grudgeReset
     grudges, grudgeReset = G.restore(App.db.grudges)
     if grudgeReset then print("Tome of Vengeance: guild grudges failed their integrity check and were reset.") end
-    saveGrudges()
+    saveGrudges(true)
     combat = ns.CombatLog.new({ playerGUID = C.playerGUID(), isSecret = C.isSecret, window = 12 })
     if ns.UI and ns.UI.Book and ns.UI.Book.create then ns.UI.Book.create() end
     if ns.UI and ns.UI.Minimap then ns.UI.Minimap.create() end
@@ -299,14 +328,18 @@ local function handle(event, ...)
     local saved = ns.Store.outingFor(App.db, C.me())
     local reset
     outing, reset = O.restore(saved)
+    outing.meName = C.me()
     if reset then print("Tome of Vengeance: outing tally failed its integrity check and was reset.") end
     saveOuting()
     return
   end
   if not App.db then return end
-  if event == "PLAYER_LOGIN" then
-    if not outingTicker and C_Timer and C_Timer.NewTicker then
-      outingTicker = C_Timer.NewTicker(1, function() pcall(outingTick) end)
+  if event == "PLAYER_LOGOUT" then
+    saveGrudges(true)
+    saveOuting()
+  elseif event == "PLAYER_LOGIN" then
+    if not outingTicker and C_Timer_NewTicker then
+      outingTicker = C_Timer_NewTicker(1, function() pcall(outingTick) end)
     end
     local state = outing
     if O.isActive(state) then
@@ -327,11 +360,14 @@ local function handle(event, ...)
     if sender == C.me() then return end
     local grudgeMsg = G.decode(text, sender)
     if grudgeMsg then
-      local change, rec = G.receive(grudges, grudgeMsg, sender, C.senderAuth(sender), O.isActive(outing))
+      local change, rec = G.receive(grudges, grudgeMsg, sender, C.senderAuth(sender), O.isActive(outing), C.outingTime())
       if change then
-        announceGrudge(change, rec)
-        grudgeHeard[grudgeKey(grudgeMsg)] = true
-        refreshGrudges()
+        heard(grudgeMsg)
+        if change == "heard" then grudgeDirty = true
+        else
+          refreshGrudges()
+          announceGrudge(change, rec, sender)
+        end
       end
       return
     end
@@ -341,7 +377,7 @@ local function handle(event, ...)
     state.meName = C.me()
     local old = state.id == msg.id and state.members and state.members[sender]
     local before = old and old.streak or 0
-    local change = O.receive(state, msg, sender, C.senderAuth(sender), C.outingTime())
+    local change = O.receive(state, msg, sender, C.senderAuth(sender), C.outingTime(), C.senderAuth)
     if change then
       if spreeSession ~= state.id then spreeSession, spreeSeen = state.id, {} end
       if msg.kind == "T" then
@@ -394,7 +430,7 @@ local function handle(event, ...)
     local hostilePlayer = F.TYPE_PLAYER + F.CONTROL_PLAYER + F.REACTION_HOSTILE
     for _, party in ipairs({ "source", "dest" }) do
       local flags, guid = ev[party .. "Flags"], ev[party .. "GUID"]
-      if type(flags) == "number" and bit.band(flags, hostilePlayer) == hostilePlayer and guid then sight(guid, now) end
+      if type(flags) == "number" and band and band(flags, hostilePlayer) == hostilePlayer and guid then sight(guid, now) end
     end
   elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
     -- PLAYER_ALIVE also fires on release to ghost; still the same death then.
@@ -444,7 +480,7 @@ end
 
 frame:SetScript("OnEvent", function(_, event, ...) pcall(handle, event, ...) end)
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "COMBAT_LOG_EVENT_UNFILTERED", "PLAYER_DEAD",
-  "PLAYER_ALIVE", "PLAYER_UNGHOST",
+  "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_LOGOUT",
   "DUEL_REQUESTED", "DUEL_FINISHED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
   "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "GROUP_LEFT" }) do
   if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then
@@ -472,9 +508,12 @@ if StaticPopupDialogs then
     OnAccept = function()
       TomeOfVengeanceDB = ns.Store.migrate({})
       App.db, sightings, names = TomeOfVengeanceDB, {}, {}
-      spree, spreeSeen = S.new(), {}
-      grudges, grudgeQueue, grudgeLive, grudgeHeard, grudgeSession = G.new(), {}, {}, {}, nil
-      saveGrudges()
+      outing, lastTally, lastPayload, sendingId = {}, nil, nil, nil
+      spree, spreeSeen, spreeSession = S.new(), {}, nil
+      grudgeAlerts, heardCache = {}, G.heardSet()
+      grudges, grudgeQueue, grudgeLive, grudgeSession = G.new(), {}, {}, nil
+      saveGrudges(true)
+      App.refreshOuting("reset")
       refreshPlates()
       local faction = C.context().faction
       if faction then App.db.factionsSeen[faction] = true end

@@ -2,9 +2,7 @@ local _, ns = ...
 
 local O = { PREFIX = "TOVOUT", VERSION = 1, THROTTLE = 2, HEARTBEAT = 30, RESEND_START = 120, TIMEOUT = 1800 }
 
-local function integer(value)
-  return type(value) == "number" and value >= 0 and value < math.huge and value == math.floor(value)
-end
+local integer, copy = ns.CoreUtil.integer, ns.CoreUtil.copy
 
 local function identity(id)
   if type(id) ~= "string" then return end
@@ -15,26 +13,8 @@ end
 -- Key and hash never leave this closure. Plain arithmetic only: WoW's bit
 -- library differs between clients (Forever has no bit.tobit).
 local KEY = "ToV.outing.v1:9d2f6b74c813a5e0"
-local function xor8(a, b)
-  local r, p = 0, 1
-  for _ = 1, 8 do
-    local x, y = a % 2, b % 2
-    if x ~= y then r = r + p end
-    a, b, p = (a - x) / 2, (b - y) / 2, p * 2
-  end
-  return r
-end
--- FNV-1a, 32-bit. The prime is 2^24 + 403; splitting it keeps every product
--- below 2^53, so doubles stay exact.
 local function hash(...)
-  local text = KEY .. "|" .. table.concat({ ... }, "|")
-  local h = 2166136261
-  for i = 1, #text do
-    local low = h % 256
-    h = h - low + xor8(low, text:byte(i))
-    h = ((h % 256) * 16777216 + h * 403) % 4294967296
-  end
-  return string.format("%08x", h)
+  return ns.CoreUtil.fnv(KEY .. "|" .. table.concat({ ... }, "|"))
 end
 
 -- Shared only through the addon's private namespace; never exported to _G.
@@ -103,31 +83,10 @@ function O.decode(text, sender)
   if valid(msg) and msg.sig == signature(msg, sender) then return msg end
 end
 
-local function copy(value)
-  if type(value) ~= "table" then return value end
-  local result = {}
-  for k, v in pairs(value) do result[k] = copy(v) end
-  return result
-end
-
 local function seal(state)
-  if not state.id or not integer(state.startedAt) or type(state.me) ~= "table"
-    or not integer(state.me.kills) or not integer(state.me.deaths) or not integer(state.seq)
-    or not integer(state.me.best or 0) or not integer(state.me.streak or 0)
-    or (state.me.killer ~= nil and type(state.me.killer) ~= "string")
-    or (state.members ~= nil and type(state.members) ~= "table") then return end
-  local members = {}
-  for name, rec in pairs(state.members or {}) do
-    if type(name) ~= "string" or type(rec) ~= "table" or not integer(rec.best or 0)
-      or not integer(rec.streak or 0) or (rec.killer ~= nil and type(rec.killer) ~= "string") then return end
-    local killer = rec.killer or ""
-    members[#members + 1] = #name .. ":" .. name .. ":" .. string.format("%.0f:%.0f", rec.best or 0,
-      rec.streak or 0) .. ":" .. #killer .. ":" .. killer
-  end
-  table.sort(members)
-  return hash("save", table.concat(members, "|"), string.format("%.0f", state.me.best or 0),
-    string.format("%.0f", state.me.streak or 0), state.me.killer or "", state.id, string.format("%.0f", state.startedAt),
-    string.format("%.0f", state.me.kills), string.format("%.0f", state.me.deaths), string.format("%.0f", state.seq))
+  local data = {}
+  for k, v in pairs(state) do if k ~= "seal" then data[k] = v end end
+  return hash("outing-save-v2", ns.CoreUtil.canonical(data))
 end
 
 function O.save(state)
@@ -137,29 +96,49 @@ function O.save(state)
 end
 
 function O.restore(saved)
-  local state = copy(saved)
-  local actual = seal(state)
-  -- Accept the previous signed save shape once, without losing existing scores.
-  -- Any presence of spree fields requires the new seal.
-  local legacy = actual and state.me.best == nil and state.me.streak == nil and state.me.killer == nil
-  if legacy then
-    for _, rec in pairs(state.members or {}) do
-      if rec.best ~= nil or rec.streak ~= nil or rec.killer ~= nil then legacy = false end
+  if type(saved) ~= "table" then return {}, saved ~= nil end
+  local ok, actual = pcall(seal, saved)
+  if ok and actual == saved.seal then return copy(saved), false end
+  -- Older seals authenticated local counters but not authority/replay metadata.
+  -- Verify their exact shape, then retain only authenticated local fields.
+  local me, legacy = saved.me, nil
+  if type(me) == "table" and identity(saved.id) and integer(saved.startedAt) and integer(saved.seq)
+    and integer(me.kills) and integer(me.deaths) then
+    local base = { saved.id, string.format("%.0f", saved.startedAt), string.format("%.0f", me.kills),
+      string.format("%.0f", me.deaths), string.format("%.0f", saved.seq) }
+    if me.best == nil and me.streak == nil and me.killer == nil then
+      legacy = hash("save", unpack(base))
+    elseif integer(me.best or 0) and integer(me.streak or 0) and type(me.killer or "") == "string"
+      and type(saved.members or {}) == "table" then
+      local members, validMembers = {}, true
+      for name, rec in pairs(saved.members or {}) do
+        if type(name) ~= "string" or type(rec) ~= "table" or not integer(rec.best or 0)
+          or not integer(rec.streak or 0) or type(rec.killer or "") ~= "string" then
+          validMembers = false; break
+        end
+        local killer = rec.killer or ""
+        members[#members + 1] = #name .. ":" .. name .. ":" .. string.format("%.0f:%.0f", rec.best or 0,
+          rec.streak or 0) .. ":" .. #killer .. ":" .. killer
+      end
+      if validMembers then
+        table.sort(members)
+        legacy = hash("save", table.concat(members, "|"), string.format("%.0f", me.best or 0),
+          string.format("%.0f", me.streak or 0), me.killer or "", unpack(base))
+      end
     end
   end
-  local previous = legacy and hash("save", state.id, string.format("%.0f", state.startedAt),
-    string.format("%.0f", state.me.kills), string.format("%.0f", state.me.deaths), string.format("%.0f", state.seq))
-  local reset = state.id ~= nil and (not actual or (state.seal ~= actual and (not previous or state.seal ~= previous)))
-  if reset then
-    state.me, state.seq = { kills = 0, deaths = 0 }, 0
-    -- A bad seal also invalidates saved remote spree fields; fresh tallies repair them.
-    if type(state.members) ~= "table" then state.members = {} end
-    for name, rec in pairs(state.members) do
-      if type(rec) ~= "table" then state.members[name] = nil
-      else rec.streak, rec.best, rec.killer = 0, 0, "" end
+  if legacy and saved.seal == legacy then
+    local trustedMe = { kills = me.kills, deaths = me.deaths }
+    if me.best ~= nil or me.streak ~= nil or me.killer ~= nil then
+      trustedMe.best, trustedMe.streak, trustedMe.killer = me.best or 0, me.streak or 0, me.killer or ""
     end
+    return { id = saved.id, startedAt = saved.startedAt, starter = identity(saved.id),
+      meName = type(saved.meName) == "string" and saved.meName or nil, me = trustedMe, seq = saved.seq, members = {}, sequences = {},
+      -- Unsigned legacy final metadata may restrict resumption, never authorise it.
+      endedAt = saved.endedAt ~= nil and saved.startedAt or nil,
+      endedId = saved.endedAt ~= nil and saved.id or nil }, false
   end
-  return state, reset
+  return { me = { kills = 0, deaths = 0 }, seq = 0, members = {} }, saved.id ~= nil
 end
 
 -- Sequence counts every outbound message, including START heartbeats and STOP.
@@ -180,17 +159,28 @@ end
 
 function O.start(state, me, now)
   local id = me .. ":" .. string.format("%.0f", now)
-  if state.id and now <= state.startedAt then return end
+  if O.isActive(state) and now <= state.startedAt then return end
   begin(state, id, now, now)
   state.meName = me
   return O.message(state, "S")
 end
 
+local function rememberEnd(state, id, now)
+  state.endedIds = state.endedIds or {}
+  state.endedIds[id] = now
+  local entries = {}
+  for key, at in pairs(state.endedIds) do entries[#entries + 1] = { key, type(at) == "number" and at or 0 } end
+  table.sort(entries, function(a, b)
+    if a[2] ~= b[2] then return a[2] > b[2] end
+    return a[1] > b[1]
+  end)
+  for i = 21, #entries do state.endedIds[entries[i][1]] = nil end
+end
+
 local function finish(state, now)
   state.endedAt, state.endedId = now, state.id
   -- Keep STOP final even if a later outing replaces the last result.
-  state.endedIds = state.endedIds or {}
-  state.endedIds[state.id] = true
+  rememberEnd(state, state.id, now)
 end
 
 function O.stop(state, now)
@@ -199,22 +189,29 @@ function O.stop(state, now)
   return O.message(state, "E")
 end
 
-function O.receive(state, msg, sender, auth, now)
+function O.receive(state, msg, sender, auth, now, senderAuth)
   sender = normalized(sender)
   if not auth or not auth.guild or not valid(msg) or not sender or sender == state.meName
     or msg.sig ~= signature(msg, sender) then return end
+  if (msg.kind == "S" or msg.kind == "T")
+    and (msg.startedAt > now + 300 or msg.startedAt < now - 43200) then return end
+  if msg.kind == "T" and state.id ~= msg.id then
+    local starter = identity(msg.id)
+    local starterAuth = senderAuth and senderAuth(starter)
+    if starter ~= sender and not (starterAuth and starterAuth.guild and starterAuth.leader) then return end
+  end
   local previous = state.id == msg.id and state.members and state.members[sender]
   local sequence = state.id == msg.id and state.sequences and state.sequences[sender]
-  if sequence and msg.seq < sequence then return end
+  if sequence and msg.seq <= sequence then return end
   if msg.kind == "T" then
-    local last = previous and previous.last or msg.startedAt
+    local last = previous and previous.last or math.max(msg.startedAt, now - 43200)
     local kills = previous and previous.kills or 0
-    if previous and (msg.kills < kills or msg.deaths < previous.deaths or msg.seq < previous.seq) then return end
+    if previous and (msg.kills < kills or msg.deaths < previous.deaths or msg.seq <= previous.seq) then return end
     local streak, best = msg.streak or 0, msg.best or 0
     local old = previous and previous.streak or 0
     if streak > msg.kills or best > msg.kills or best < streak
       or (previous and best < (previous.best or 0)) then return end
-    if streak > old and msg.kills <= kills then return end
+    if (streak > old or (previous and best > (previous.best or 0))) and msg.kills <= kills then return end
     if streak < old and (msg.deaths <= (previous and previous.deaths or 0)
       or (streak ~= 0 and msg.kills <= kills)) then return end
     if msg.kills - kills > math.max(0, now - last) / 2 + 1 then return end
@@ -222,8 +219,7 @@ function O.receive(state, msg, sender, auth, now)
   if (msg.kind == "S" or msg.kind == "E") and not auth.leader then return end
   if msg.kind == "E" then
     -- A delayed STOP still tombstones its id without ending a different outing.
-    state.endedIds = state.endedIds or {}
-    state.endedIds[msg.id] = true
+    rememberEnd(state, msg.id, now)
     if msg.id == state.id then
       local active = O.isActive(state)
       finish(state, state.endedAt or now)
@@ -234,7 +230,7 @@ function O.receive(state, msg, sender, auth, now)
   if state.endedId == msg.id or (state.endedIds and state.endedIds[msg.id]) then return end
   local event
   if state.id ~= msg.id then
-    if state.startedAt and (msg.startedAt < state.startedAt
+    if O.isActive(state) and state.startedAt and (msg.startedAt < state.startedAt
       or (msg.startedAt == state.startedAt and msg.id <= state.id)) then return end
     begin(state, msg.id, msg.startedAt, now)
     event = msg.kind == "S" and "started" or "joined"

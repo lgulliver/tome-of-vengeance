@@ -16,8 +16,8 @@ For fun and revenge. During guild outings, an enemy player who kills a guildmate
 - **Created** when a guildmate on the active outing (including you) is killed by an enemy player. The victim's addon knows the killer from the existing death detection (`Record.death` path) and broadcasts a signed grudge message.
 - **One open grudge per enemy GUID.** A repeat kill by the same enemy updates `victim`, `at` and increments `count`.
 - **Avenged** when any guildmate kills that enemy, **with or without an outing running**. Own kills (existing `Record.kill` path, same detection rules) clear locally immediately. Inside an outing the avenged message is broadcast at once ("Avenged Bob!" toast for all). Outside, it's held and sent at the next outing.
-- **Avenged wins:** an avenged tombstone (`guid` + grudge `createdAt`) beats the open grudge forever; a later grudge message for the same `guid` + `createdAt` is ignored. A *new* kill by that enemy after avenging creates a fresh grudge (new `createdAt`).
-- **Sync on outing:** when you join or start an outing, you broadcast your open grudges and recent tombstones at ≈1 message/s after a random 0–10 s delay. **Gossip suppression:** skip any entry you've already received from someone else during this outing. Receivers merge.
+- **Avenged wins:** an avenged tombstone closes every open copy for that GUID with `at <= avengedAt`, even across different `createdAt` lineages; later gossip with `at <= avengedAt` is ignored. A newer `at` may reopen even a tombstoned key. A *new* kill by that enemy after avenging creates a fresh grudge (new `createdAt`).
+- **Sync on outing:** when you join or start an outing, you broadcast your open grudges and at most 20 tombstones from the last seven days at ≈1 message/s after a random 0–10 s delay. **Gossip suppression:** skip any entry you've already received from someone else during this outing. Receivers merge.
 - **Caps:** at most **50 open grudges** (drop oldest by `at`); keep the last **20 avenged** for display and tombstones for the last **200** avenged entries.
 - **Authority and integrity:** same as outing tallies. Only accept from guildmates in the home group (`Compat.senderAuth(...).guild`); all messages signed with the outing module's private keyed hash over the actual sender; unknown/malformed/bad-signature messages dropped. New grudges are only accepted while the receiver has an active outing. Synced entries are accepted only during an active outing too. Grudge state is part of saved data and **sealed** like outing tallies; a bad seal clears grudge state once with a chat line.
 - **Nameplates:** a third marker kind `"grudge"` (red guild-banner style icon; texture builder's call, present on all clients). Precedence: own `nemesis` > own `killer` > `grudge`. Re-evaluated on grudge create/avenge.
@@ -29,7 +29,7 @@ For fun and revenge. During guild outings, an enemy player who kills a guildmate
 - `A|1|<enemyGuid>|<createdAt>|<avengedAt>|<avenger>|<seq>|<signature>`
 - `victim`/`avenger` are `Name-Realm`. Fields must not contain `|`; drop if they do. Keep each message ≤255 bytes; truncate `enemyName` if needed.
 - Signature as for S/E/T: the outing module's private keyed FNV-1a (plain arithmetic, no `bit`) over `key|sender|kind|...fields...|seq`. Expose signing/verifying to other Core modules only through the private `ns` (never `_G`).
-- Sequence: shares the sender's existing per-outing sequence, or a separate monotonic grudge sequence; builder's call, but receivers must drop replays.
+- Sequence: shares the sender's existing per-outing sequence, or a separate monotonic grudge sequence; builder's call, but receivers must drop replays. Use server seconds × 1000 plus a counter, monotonic across local resets.
 
 ## UI
 
@@ -49,3 +49,9 @@ For fun and revenge. During guild outings, an enemy player who kills a guildmate
 ## Left to the builder
 
 - Exact icon texture/size; how the Grudges view sits inside the Outing section; whether grudge messages share the tally sequence.
+
+## Review hardening (2026-12-02)
+
+Signatures, saved seals and cached WoW APIs deter casual in-game edits (raw `/run` messages, SavedVariables edits and API overrides). A determined player can port the public hash and forge messages or seals, even in game. Guild/leader checks and timestamp, monotonicity and rate plausibility rules provide the real limit; no tamper-proof guarantee is made.
+
+Received `createdAt`, `at` and `avengedAt` allow at most 300 seconds of future skew and at most 30 days of synced history. Remote grudge/avenge toasts and sounds share a five-second per-sender cooldown. Seal dirty state at most every ten seconds and on logout; hearing unchanged gossip does not immediately save or refresh UI. Bound session gossip keys to 1000.

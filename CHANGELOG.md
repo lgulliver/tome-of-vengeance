@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix outing join authority, timestamp bounds, equal-sequence replays and reset; seal the whole outing including sprees, replay state and ended IDs, bounded to 20. Retain authenticated local fields when upgrading older seals.
+- Cache scoring, time, identity, detection and authorisation APIs at load; preserve recorded kill/death credit before isolated UI refreshes.
+- Bound grudge timestamps, gossip and recent tombstone sync; throttle seals and sender alerts, preserve monotonic sequences through resets, and converge revenge across independently created grudges. Speed up arithmetic FNV-1a without changing output.
+- Make explicit floating-board toggles work outside outings, update idle duration text without rebuilding pages, and keep nemesis lists from mutating saved records. Clarify integrity guarantees and share Core/UI helpers.
+
 - Add killing spree tiers at 3/5/10/15 recorded kills, local tier toasts and a configurable built-in spree sound. Personal session streak resets on death/reload; best-ever persists and appears on Titles.
 - Extend signed outing TALLYs with current streak, best of outing and a bounded, pipe-free killer name. Enforce streak/counter consistency, seal saved spree fields and preserve older sealed outing scores during upgrade. Outing streaks resume with the outing across reload to retain the death-only shared reset rule.
 - Add guildmate tier and spree-ended toasts with a per-member five-second cooldown and an opt-out setting, fire texture streak columns with best-of-outing tooltips, and an Outing Best spree tile.

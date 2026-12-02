@@ -7,6 +7,15 @@ local showGrudges = false
 ns.UI.OutingPage = Page
 
 function Page.refresh() Book.refresh("outing") end
+local indexDuration, detailDuration
+function Page.tick()
+  if not Book.isShown("outing") then return end
+  local state = ns.App.outingState()
+  if indexDuration then indexDuration:SetText("Duration · " .. Board.duration(state)) end
+  if detailDuration and state.id then
+    detailDuration:SetText("Started by " .. W.name(state.starter) .. " · " .. Board.duration(state))
+  end
+end
 
 local function relative(at)
   local seconds = math.max(0, ns.Compat.outingTime() - at)
@@ -57,12 +66,12 @@ Book.registerSection("outing", {
   buildIndex = function(host)
     local state = ns.App.outingState()
     local active = O.isActive(state)
-    host.action, host.hint = nil, nil
+    host.action, host.hint, indexDuration = nil, nil, nil
     W.heading(host, active and "Current outing" or "Last outing", 0)
     if state.id then
       local _, kills, deaths = Board.snapshot(state)
       Book.text(host, "Started by " .. W.name(state.starter), -40, 13)
-      Book.text(host, "Duration · " .. Board.duration(state), -64, 13, Theme.MUTED)
+      indexDuration = Book.text(host, "Duration · " .. Board.duration(state), -64, 13, Theme.MUTED)
       Book.text(host, "Guild   " .. W.tally(kills, deaths), -88, 13)
     else
       Book.text(host, "No outing recorded yet.", -40, 13, Theme.MUTED)
@@ -73,18 +82,19 @@ Book.registerSection("outing", {
       host.hint:SetHeight(62)
       y = y - 72
     end
-    Board.button(host, "Toggle floating board", y, function() Board.toggle() end)
-    host.grudges = Board.button(host, showGrudges and "View outing" or "View grudges", y - 38, function()
+    W.button(host, "Toggle floating board", y, function() Board.toggle() end)
+    host.grudges = W.button(host, showGrudges and "View outing" or "View grudges", y - 38, function()
       showGrudges = not showGrudges
       Page.refresh()
     end)
   end,
   buildEntry = function(host)
+    detailDuration = nil
     if showGrudges then buildGrudges(host); return end
     local state = ns.App.outingState()
     local active = O.isActive(state)
     Book.text(host, "Guild outing", -3, 18, Theme.HEADING):SetWidth(140)
-    host.action = Board.button(host, active and "Stop Outing" or "Start Outing", 0, function()
+    host.action = W.button(host, active and "Stop Outing" or "Start Outing", 0, function()
       if O.isActive(ns.App.outingState()) then ns.App.stopOuting() else ns.App.startOuting() end
     end)
     host.action:ClearAllPoints()
@@ -92,14 +102,14 @@ Book.registerSection("outing", {
     host.action:SetWidth(128)
     host.action.label:SetWidth(128)
     Board.enabled(host.action, ns.App.canManageOuting())
-    host.rows, host.badge, host.prompt = {}, nil, nil
+    host.rows, host.badge, host.prompt, host.duration = {}, nil, nil, nil
     if not state.id then
       host.prompt = Book.text(host, "No outing yet. Gather your guild and press Start.", -46, 15)
       return
     end
     host.badge = W.badge(host, active and "LIVE" or "FINAL", active and Theme.KILL or Theme.MUTED)
     host.badge:SetPoint("TOPLEFT", host, "TOPLEFT", 158, -3)
-    Book.text(host, "Started by " .. W.name(state.starter) .. " · " .. Board.duration(state), -36, 13, Theme.MUTED)
+    detailDuration = Book.text(host, "Started by " .. W.name(state.starter) .. " · " .. Board.duration(state), -36, 13, Theme.MUTED)
     local rows, kills, deaths = Board.snapshot(state)
     local y = W.tiles(host, -64, {
       { label = "Guild kills", value = kills, color = Theme.KILL },

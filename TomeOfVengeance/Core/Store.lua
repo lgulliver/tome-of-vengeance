@@ -82,7 +82,8 @@ function Store.outingFor(db, me)
     db.outing = db.outingByCharacter[me] or {}
     db.outingByCharacter[me] = nil
   end
-  db.outing.meName = me
+  -- Character binding on sealed snapshots is verified before glue sets it.
+  if db.outing.seal == nil then db.outing.meName = me end
   return db.outing
 end
 

@@ -75,7 +75,7 @@ end)
 T.test("rejoin_same_id_keeps_tally", function()
   local s = {}; O.receive(s, tally(), "Bob-Home", guild, 121); O.credit(s, "kills")
   O.leaveGroup(s, 122); T.ok(not O.isActive(s))
-  T.eq(O.receive(s, tally(), "Bob-Home", guild, 123), "joined")
+  T.eq(O.receive(s, packet("T", nil, nil, 3, 1, 3), "Bob-Home", guild, 123), "joined")
   T.eq(s.me.kills, 1); T.ok(O.isActive(s))
 end)
 T.test("credit_only_when_active", function()
@@ -93,7 +93,7 @@ T.test("board_sorted_with_me", function()
   local s = {}; O.start(s, "Hero-Home", 100)
   O.credit(s, "kills")
   O.receive(s, tally(s.id, 100, 3, 2, "Zed-Home"), "Zed-Home", guild, 121)
-  O.receive(s, tally(s.id, 100, 3, 1, "Bob-Home"), "Bob-Home", guild, 122)
+  O.receive(s, packet("T", s.id, 100, 3, 1, 1, "Bob-Home"), "Bob-Home", guild, 122)
   O.receive(s, tally(s.id, 100, 3, 1, "Amy-Home"), "Amy-Home", guild, 123)
   local rows = O.board(s, "Hero-Home")
   T.eq(#rows, 4); T.eq(rows[1].name, "Amy-Home"); T.eq(rows[2].name, "Bob-Home")
@@ -103,9 +103,11 @@ end)
 
 T.test("restore_active_outing", function()
   local state = { id = "Hero-Home:100", startedAt = 100, starter = "Hero-Home", lastOther = 100,
-    me = { kills = 7, deaths = 2 }, members = {} }
-  local db = ns.Store.migrate({ outing = state, settings = { outingBoardEnabled = false, outingSummary = true } })
-  T.ok(rawequal(db.outing, state)); T.ok(O.isActive(db.outing))
+    me = { kills = 7, deaths = 2 }, members = {}, seq = 0 }
+  local restored, reset = O.restore(O.save(state))
+  T.ok(not reset)
+  local db = ns.Store.migrate({ outing = restored, settings = { outingBoardEnabled = false, outingSummary = true } })
+  T.ok(not rawequal(db.outing, state)); T.ok(O.isActive(db.outing))
   T.eq(O.board(db.outing, "Hero-Home")[1].kills, 7)
   T.eq(db.settings.outingBoardEnabled, false); T.eq(db.settings.outingSummary, true)
 end)
@@ -121,7 +123,7 @@ end)
 T.test("reordered_tallies_never_reduce_counters", function()
   local s = {}; O.start(s, "Hero-Home", 100)
   O.receive(s, tally(s.id, 100, 7, 2), "Bob-Home", guild, 121)
-  O.receive(s, tally(s.id, 100, 3, 1, "Bob-Home"), "Bob-Home", guild, 122)
+  O.receive(s, packet("T", s.id, 100, 3, 1, 1, "Bob-Home"), "Bob-Home", guild, 122)
   T.eq(s.members["Bob-Home"], { kills = 7, deaths = 2, seq = 2, last = 121, streak = 0, best = 0, killer = "" })
 end)
 
@@ -204,6 +206,7 @@ T.test("loads_without_bit_library", function()
   bit = nil
   local isolated = {}
   local ok, err = pcall(function()
+    assert(loadfile("TomeOfVengeance/Core/Util.lua"))("TomeOfVengeance", isolated)
     assert(loadfile("TomeOfVengeance/Core/Outing.lua"))("TomeOfVengeance", isolated)
     local state = {}
     local msg = isolated.Outing.start(state, "Hero-Home", 1000)
@@ -275,7 +278,7 @@ T.test("spree_upgrade_keeps_existing_sealed_outing_scores", function()
     seq = 4, members = { ["Bob-Home"] = { kills = 3, deaths = 1 } } }
   saved.seal = ns.OutingIntegrity.sign("save", "Hero-Home:100", "100", "7", "2", "4")
   local restored, reset = O.restore(saved)
-  T.ok(not reset); T.eq(restored.me.kills, 7); T.eq(restored.members["Bob-Home"].kills, 3)
+  T.ok(not reset); T.eq(restored.me.kills, 7); T.eq(next(restored.members), nil)
   T.ok(O.save(restored).seal ~= saved.seal, "upgraded snapshots use spree seal")
 end)
 T.test("spree_seal_covers_remote_current_and_killer", function()
@@ -304,7 +307,85 @@ T.test("spree_bad_seal_discards_untrusted_remote_sprees", function()
   local s = {}; O.receive(s, spreePacket(3, 0, 3, 3, 1), "Bob-Home", guild, 110)
   local saved = O.save(s); saved.members["Bob-Home"].best = "bad"
   local restored, reset = O.restore(saved)
-  T.ok(reset); T.eq(restored.members["Bob-Home"].best, 0)
-  T.eq(restored.members["Bob-Home"].streak, 0)
+  T.ok(reset); T.eq(next(restored.members), nil)
   T.ok(O.save(restored).seal, "reset state can be saved again")
+end)
+
+T.test("review_outing_join_authority_and_time_bounds", function()
+  local function msg(kind, id, at, sender)
+    return O.decode(O.encode({ kind = kind, id = id, startedAt = at, kills = 0, deaths = 0,
+      streak = 0, best = 0, seq = 1 }, sender), sender)
+  end
+  T.eq(O.receive({}, msg("T", "Eve-Home:100", 100, "Bob-Home"), "Bob-Home", guild, 110), nil)
+  for _, kind in ipairs({ "S", "T" }) do
+    for _, at in ipairs({ 1000, 1 }) do
+      T.eq(O.receive({}, msg(kind, "Bob-Home:" .. at, at, "Bob-Home"), "Bob-Home", leader,
+        at == 1 and 50000 or 100), nil)
+    end
+  end
+  local s = {}; O.start(s, "Hero-Home", 200); O.stop(s, 210)
+  T.eq(O.receive(s, msg("S", "Bob-Home:150", 150, "Bob-Home"), "Bob-Home", leader, 220), "started")
+end)
+T.test("review_equal_sequences_do_not_extend_timeout", function()
+  local s = {}; local msg = signed(1, 0, 2)
+  O.receive(s, msg, "Bob-Home", guild, 110)
+  T.eq(O.receive(s, msg, "Bob-Home", guild, 120), nil)
+  T.eq(s.lastOther, 110)
+end)
+T.test("review_seal_covers_entire_outing", function()
+  local s = {}; O.start(s, "Hero-Home", 100)
+  O.receive(s, tally(s.id, 100, 1, 0), "Bob-Home", guild, 110)
+  s.endedIds = { ["Old-Home:1"] = true }
+  for _, mutate in ipairs({
+    function(v) v.starter = "Eve-Home" end,
+    function(v) v.endedAt = 120 end,
+    function(v) v.endedIds = {} end,
+    function(v) v.sequences["Bob-Home"] = 99 end,
+    function(v) v.members["Bob-Home"].kills = 99 end,
+    function(v) v.members["Bob-Home"].deaths = 99 end,
+    function(v) v.members["Bob-Home"].seq = 99 end,
+  }) do
+    local v = O.save(s); mutate(v)
+    T.ok(select(2, O.restore(v)))
+  end
+end)
+T.test("review_ended_ids_bounded_and_latest_stop_final", function()
+  local s = {}
+  for i = 1, 30 do O.start(s, "Hero-Home", i); O.stop(s, i) end
+  local n = 0; for _ in pairs(s.endedIds) do n = n + 1 end
+  T.eq(n, 20); T.ok(s.endedIds["Hero-Home:30"]); T.eq(s.endedIds["Hero-Home:1"], nil)
+end)
+T.test("review_best_cannot_rise_without_kills", function()
+  local s = {}; O.receive(s, spreePacket(10, 1, 0, 5, 1), "Bob-Home", guild, 130)
+  T.eq(O.receive(s, spreePacket(10, 1, 0, 10, 2), "Bob-Home", guild, 140), nil)
+  T.eq(s.members["Bob-Home"].best, 5)
+end)
+T.test("review_previous_spree_seal_keeps_authenticated_local_score", function()
+  local state = { id = "Hero-Home:100", startedAt = 100, seq = 4,
+    me = { kills = 7, deaths = 2, best = 5, streak = 2, killer = "" }, members = {} }
+  state.seal = ns.OutingIntegrity.sign("save", "", "5", "2", "", "Hero-Home:100", "100", "7", "2", "4")
+  local restored, reset = O.restore(state)
+  T.ok(not reset); T.eq(restored.me, state.me)
+end)
+T.test("review_legacy_final_outing_never_revives", function()
+  for _, spree in ipairs({ false, true }) do
+    local state = { id = "Hero-Home:100", startedAt = 100, seq = 4, endedAt = 200,
+      me = { kills = 7, deaths = 2 }, members = {} }
+    if spree then
+      state.me.best, state.me.streak, state.me.killer = 5, 2, ""
+      state.seal = ns.OutingIntegrity.sign("save", "", "5", "2", "", "Hero-Home:100", "100", "7", "2", "4")
+    else
+      state.seal = ns.OutingIntegrity.sign("save", "Hero-Home:100", "100", "7", "2", "4")
+    end
+    local restored, reset = O.restore(state)
+    T.ok(not reset); T.eq(restored.me.kills, 7); T.ok(not O.isActive(restored))
+    T.eq(O.receive(restored, packet("T", "Hero-Home:100", 100, 1, 0, 5), "Bob-Home", guild, 210), nil)
+  end
+end)
+T.test("review_legacy_migration_discards_unsigned_local_fields", function()
+  local state = { id = "Hero-Home:100", startedAt = 100, seq = 4,
+    me = { kills = 7, deaths = 2, injected = "unsealed" }, members = {} }
+  state.seal = ns.OutingIntegrity.sign("save", "Hero-Home:100", "100", "7", "2", "4")
+  local restored, reset = O.restore(state)
+  T.ok(not reset); T.eq(restored.me, { kills = 7, deaths = 2 })
 end)

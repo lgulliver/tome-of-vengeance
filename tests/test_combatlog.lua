@@ -269,3 +269,12 @@ T.test("recap_skips_duel_secret_and_malformed", function()
   T.eq(ns.CombatLog.fromRecap(s, nil), nil)
   T.eq(ns.CombatLog.fromRecap(s, "SECRET"), nil)
 end)
+T.test("missing_bit_and_require_still_detects_player_kill", function()
+  local env = setmetatable({ bit = false, require = false }, { __index = _G })
+  local private = { CoreUtil = ns.CoreUtil, Attribution = ns.Attribution }
+  setfenv(assert(loadfile("TomeOfVengeance/Core/CombatLog.lua")), env)("TomeOfVengeance", private)
+  local state = private.CombatLog.new({ playerGUID = "ME" })
+  local result = private.CombatLog.handle(state, { subevent = "PARTY_KILL", sourceGUID = "ME",
+    sourceName = "Hero", sourceFlags = 0x511, destGUID = "E1", destName = "Foe", destFlags = 0x540 }, 100)
+  T.eq(result.kind, "kill")
+end)

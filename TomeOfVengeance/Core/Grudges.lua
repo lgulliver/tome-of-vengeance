@@ -3,9 +3,7 @@ local _, ns = ...
 local G = {}
 ns.Grudges = G
 
-local function integer(v)
-  return type(v) == "number" and v >= 0 and v <= 9007199254740991 and v == math.floor(v)
-end
+local integer, copy = ns.CoreUtil.integer, ns.CoreUtil.copy
 local function field(v, empty)
   return type(v) == "string" and (empty or v ~= "") and not v:find("|", 1, true)
 end
@@ -17,13 +15,6 @@ end
 
 function G.new()
   return { open = {}, history = {}, tombstones = {}, seq = 0, sequences = {} }
-end
-
-local function copy(value)
-  if type(value) ~= "table" then return value end
-  local result = {}
-  for k, v in pairs(value) do result[k] = copy(v) end
-  return result
 end
 
 local function trim(state)
@@ -48,6 +39,7 @@ local function trim(state)
 end
 
 local function token(guid, createdAt) return guid .. ":" .. string.format("%.0f", createdAt) end
+G.token = token
 
 function G.create(state, who, victim, now, active)
   if not active or type(who) ~= "table" or not field(who.guid) or not senderName(victim)
@@ -72,7 +64,7 @@ end
 function G.avenge(state, guid, avenger, now)
   if not field(guid) or not senderName(avenger) or not integer(now) then return end
   local rec = state.open[guid]
-  if not rec then return end
+  if not rec or rec.at > now then return end
   local tomb = { kind = "A", guid = guid, createdAt = rec.createdAt, avengedAt = now,
     avenger = avenger, enemyName = rec.enemyName, classFile = rec.classFile, victim = rec.victim }
   state.open[guid] = nil
@@ -111,8 +103,11 @@ function G.encode(msg, sender)
     return msg.kind .. "|1|" .. table.concat(fields(msg), "|") .. "|" .. signature(msg, sender)
   end
   local text = wire()
-  if #text > 255 and msg.kind == "G" then
-    local size = #msg.enemyName - (#text - 255)
+  -- Reserve the largest exact sequence width so gossip keys stay stable when
+  -- another sender or a later heartbeat uses more decimal digits.
+  local sizeOnWire = #text + (16 - #decimal(msg.seq))
+  if sizeOnWire > 255 and msg.kind == "G" then
+    local size = #msg.enemyName - (sizeOnWire - 255)
     if size < 1 then return end
     -- Back up over a partial UTF-8 codepoint, never cut a name mid-character.
     while size > 0 and msg.enemyName:byte(size + 1) and msg.enemyName:byte(size + 1) >= 128
@@ -142,25 +137,31 @@ function G.decode(text, sender)
   if valid(msg) and verified(msg, sender) then return msg end
 end
 
-function G.message(state, rec)
-  state.seq = state.seq + 1
+local lastSequence = 0
+function G.message(state, rec, now)
+  state.seq = math.max(state.seq + 1, lastSequence + 1, (now or rec.at or rec.avengedAt or rec.createdAt) * 1000)
+  lastSequence = state.seq
   local msg = copy(rec)
   msg.seq = state.seq
   return msg
 end
 
-function G.receive(state, msg, sender, auth, active)
+function G.receive(state, msg, sender, auth, active, now)
   if not active or not auth or not auth.guild or not senderName(sender) or not valid(msg)
     or not verified(msg, sender) then return end
+  if not integer(now) then return end
+  for _, at in ipairs({ msg.createdAt, msg.kind == "G" and msg.at or msg.avengedAt }) do
+    if at > now + 300 or at < now - 30 * 86400 then return end
+  end
   sender = senderName(sender)
   if msg.seq <= (state.sequences[sender] or -1) then return end
   state.sequences[sender] = msg.seq
   local key, previous = token(msg.guid, msg.createdAt), state.open[msg.guid]
   if msg.kind == "A" then
-    if state.tombstones[key] then return "heard" end
+    if state.tombstones[key] and state.tombstones[key].avengedAt >= msg.avengedAt then return "heard" end
     local tomb = { kind = "A", guid = msg.guid, createdAt = msg.createdAt,
       avengedAt = msg.avengedAt, avenger = msg.avenger }
-    if previous and previous.createdAt == msg.createdAt then
+    if previous and previous.at <= msg.avengedAt then
       tomb.enemyName, tomb.victim, tomb.classFile = previous.enemyName, previous.victim, previous.classFile
       state.open[msg.guid] = nil
     end
@@ -169,12 +170,15 @@ function G.receive(state, msg, sender, auth, active)
     return "avenged", tomb
   end
   local tomb = state.tombstones[key]
-  if tomb then
+  if tomb and msg.at <= tomb.avengedAt then
     if not tomb.enemyName then
       tomb.enemyName, tomb.victim, tomb.classFile = msg.enemyName, msg.victim, msg.classFile
       trim(state)
     end
     return "heard"
+  end
+  for _, other in pairs(state.tombstones) do
+    if other.guid == msg.guid and other.avengedAt >= msg.at then return "heard" end
   end
   if previous and previous.createdAt > msg.createdAt then return "heard" end
   local rec = { kind = "G", guid = msg.guid, createdAt = msg.createdAt, at = msg.at,
@@ -194,24 +198,52 @@ end
 
 -- Canonical, length-delimited plain data covers every saved field, including
 -- replay watermarks. SavedVariables never share tables with the live state.
-local function canonical(value, seen)
-  local kind = type(value)
-  if kind == "string" then return "s" .. #value .. ":" .. value end
-  if kind == "number" and integer(value) then return "n" .. decimal(value) .. ";" end
-  if kind ~= "table" or seen[value] then error("invalid grudge save") end
-  seen[value] = true
-  local keys, parts = {}, { "{" }
-  for key in pairs(value) do keys[#keys + 1] = canonical(key, {}) end
-  table.sort(keys)
-  local values = {}
-  for key, v in pairs(value) do values[canonical(key, {})] = v end
-  for _, key in ipairs(keys) do
-    parts[#parts + 1] = key .. canonical(values[key], seen)
+local function seal(state) return ns.OutingIntegrity.sign("grudges-save", ns.CoreUtil.canonical(state)) end
+
+function G.sync(state, now)
+  local entries, tombs = {}, {}
+  for _, rec in pairs(state.tombstones) do
+    if rec.avengedAt >= now - 7 * 86400 then tombs[#tombs + 1] = rec end
   end
-  parts[#parts + 1], seen[value] = "}", nil
-  return table.concat(parts)
+  table.sort(tombs, function(a, b)
+    if a.avengedAt ~= b.avengedAt then return a.avengedAt > b.avengedAt end
+    return token(a.guid, a.createdAt) < token(b.guid, b.createdAt)
+  end)
+  for i = 1, math.min(20, #tombs) do entries[#entries + 1] = tombs[i] end
+  local open = {}
+  for _, rec in pairs(state.open) do open[#open + 1] = rec end
+  table.sort(open, function(a, b) return a.guid < b.guid end)
+  for _, rec in ipairs(open) do entries[#entries + 1] = rec end
+  return entries
 end
-local function seal(state) return ns.OutingIntegrity.sign("grudges-save", canonical(state, {})) end
+
+function G.heardSet()
+  local keys, order = {}, {}
+  return {
+    has = function(_, key) return key and keys[key] or false end,
+    add = function(_, key)
+      if not key or keys[key] then return end
+      keys[key] = true
+      order[#order + 1] = key
+      if #order > 1000 then keys[table.remove(order, 1)] = nil end
+    end,
+  }
+end
+
+function G.gossipKey(rec, sender)
+  -- Encode before keying so UTF-8 truncation exactly matches received gossip.
+  local candidate = copy(rec)
+  candidate.seq = 0
+  local wire = G.encode(candidate, sender)
+  local msg = wire and G.decode(wire, sender)
+  if not msg then return end
+  local key = msg.kind .. ":" .. token(msg.guid, msg.createdAt)
+  if msg.kind == "G" then
+    key = key .. ":" .. msg.at .. ":" .. msg.count .. ":" .. msg.victim .. ":" .. msg.enemyName .. ":" .. msg.classFile
+  else key = key .. ":" .. msg.avengedAt .. ":" .. msg.avenger end
+  return key
+end
+
 function G.save(state)
   local saved = copy(state)
   saved.seal = seal(state)

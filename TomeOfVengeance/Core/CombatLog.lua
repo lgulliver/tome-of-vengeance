@@ -1,6 +1,16 @@
 local _, ns = ...
 
-local band = (bit or require("bit")).band
+local band = bit and bit.band
+if not band then
+  band = function(a, b)
+    local result, place = 0, 1
+    while a > 0 and b > 0 do
+      if a % 2 == 1 and b % 2 == 1 then result = result + place end
+      a, b, place = math.floor(a / 2), math.floor(b / 2), place * 2
+    end
+    return result
+  end
+end
 local CombatLog = {}
 CombatLog.FLAGS = {
   TYPE_PLAYER = 0x400, TYPE_PET = 0x1000, TYPE_GUARDIAN = 0x2000,

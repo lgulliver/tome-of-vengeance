@@ -248,8 +248,8 @@ function Book.toggle()
   if Book.isShown() then frame:Hide() else Book.open(frame and frame.section or "races", frame and frame.key) end
 end
 
-function Book.isShown()
-  return frame ~= nil and frame:IsShown()
+function Book.isShown(section)
+  return frame ~= nil and frame:IsShown() and (section == nil or frame.section == section)
 end
 
 local function display(entry, kind)

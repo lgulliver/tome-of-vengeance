@@ -2,6 +2,7 @@ local _, ns = ...
 
 local Book, Theme, W, O = ns.UI.Book, ns.UI.Theme, ns.UI.Widgets, ns.Outing
 local Board = {}
+local explicit = false
 ns.UI.OutingBoard = Board
 
 function Board.duration(state)
@@ -20,10 +21,6 @@ function Board.summary(state)
   local top = rows[1]
   return string.format("Tome of Vengeance outing: %d kills, %d deaths in %s. Top: %s (%d).",
     kills, deaths, Board.duration(state), top and top.name:match("^[^-]+") or "None", top and top.kills or 0)
-end
-
-function Board.button(host, label, y, click)
-  return ns.UI.Widgets.button(host, label, y, click)
 end
 
 function Board.enabled(button, enabled)
@@ -134,20 +131,21 @@ local function create()
     frame.rows[i].sub:Hide()
   end
   frame.total = Book.text(frame, "", -240, 13, Theme.TEXT)
-  frame.stop = Board.button(frame, "Stop", -270, function() ns.App.stopOuting() end)
+  frame.stop = W.button(frame, "Stop", -270, function() ns.App.stopOuting() end)
   frame.final = CreateFrame("Frame", nil, frame)
   frame.final:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -62)
   frame.final:SetSize(306, 130)
   frame.final.label = Book.text(frame.final, "", 0, 14, Theme.MUTED)
   frame.final.total = Book.text(frame.final, "", -28, 24)
   frame.final.mvp = Book.text(frame.final, "", -64, 14)
-  frame.final.open = Board.button(frame.final, "Full board in the Tome → Outing", -94, function() Book.open("outing") end)
-  frame.start = Board.button(frame.final, "Start Outing", -130, function() ns.App.startOuting() end)
+  frame.final.open = W.button(frame.final, "Full board in the Tome → Outing", -94, function() Book.open("outing") end)
+  frame.start = W.button(frame.final, "Start Outing", -130, function() ns.App.startOuting() end)
   frame:Hide()
   return frame
 end
 
 function Board.refresh(event)
+  if event then explicit = false end
   local state, settings = ns.App.outingState(), ns.App.db.settings
   local frame = create()
   if event == "started" or event == "joined" then settings.outingBoard.shown = settings.outingBoardEnabled end
@@ -160,7 +158,7 @@ function Board.refresh(event)
   end
   frame:SetScale(settings.outingBoardScale / 100)
   if settings.outingBoardLocked then frame:StopMovingOrSizing() end
-  frame:SetShown(settings.outingBoard.shown == true and (active or not settings.outingBoardOnlyActive))
+  frame:SetShown(settings.outingBoard.shown == true and (explicit or active or not settings.outingBoardOnlyActive))
   local rows, kills, deaths = Board.snapshot(state)
   frame.duration:SetText(active and Board.duration(state) or "Ended")
   frame.visibleRows = {}
@@ -202,8 +200,15 @@ function Board.refresh(event)
   end
 end
 
+function Board.tick()
+  if Board.frame and O.isActive(ns.App.outingState()) then
+    Board.frame.duration:SetText(Board.duration(ns.App.outingState()))
+  end
+end
+
 function Board.toggle()
   local settings = ns.App.db.settings
-  settings.outingBoard.shown = not settings.outingBoard.shown
+  explicit = not (Board.frame and Board.frame:IsShown())
+  settings.outingBoard.shown = explicit
   Board.refresh()
 end

@@ -19,17 +19,18 @@ local function boardSlider(host, db, key, title, y, low, high)
   host.controls[key] = slider
 end
 
-local function boardToggle(host, db, key, title, y)
+local function toggle(host, db, key, title, y, changed, height)
   local control = W.checkbox(host)
   control:SetSize(24, 24)
   control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
   control:SetChecked(db.settings[key])
   local label = Book.text(host, title, y - 3, 14)
   label:SetPoint("TOPLEFT", control, "TOPRIGHT", 8, -3)
-  label:SetSize(host:GetWidth() - 56, 24)
+  label:SetSize(host:GetWidth() - 56, height or 24)
+  control.label = label
   control:SetScript("OnClick", function(self)
     ns.App.db.settings[key] = not not self:GetChecked()
-    ns.UI.OutingBoard.refresh()
+    if changed then changed() end
   end)
   host.controls[key] = control
 end
@@ -54,24 +55,14 @@ Book.registerSection("settings", {
       { "spreeAnnounce", "Announce guildmates' sprees" },
       { "outingBoardEnabled", "Show outing board" }, { "outingSummary", "Post outing summary to guild chat" } }) do
       local key = entry[1]
-      local control = W.checkbox(host)
-      control:SetSize(24, 24)
-      control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -40 - (i - 1) * 48)
-      control:SetChecked(db.settings[key])
-      local label = Book.text(host, entry[2], -43 - (i - 1) * 48)
-      label:SetPoint("TOPLEFT", control, "TOPRIGHT", 8, -3)
-      label:SetSize(host:GetWidth() - 56, 42)
-      control.label = label
-      control:SetScript("OnClick", function(self)
-        ns.App.db.settings[key] = not not self:GetChecked()
+      toggle(host, db, key, entry[2], -40 - (i - 1) * 48, function()
         if key == "minimap" then ns.UI.Minimap.refresh() end
         if key == "plateMarkers" then pcall(ns.UI.Plates.refresh) end
         if key == "outingBoardEnabled" then
           ns.App.db.settings.outingBoard.shown = ns.App.db.settings.outingBoardEnabled and (ns.Outing.isActive(ns.App.outingState()) or not ns.App.db.settings.outingBoardOnlyActive)
           ns.UI.OutingBoard.refresh()
         end
-      end)
-      host.controls[key] = control
+      end, 42)
     end
     local label = Book.text(host, "Nemesis threshold: " .. db.settings.nemesisThreshold, -386)
     local slider, anchor = W.slider(host, db.settings.nemesisThreshold, 2, 10, function(_, value)
@@ -104,8 +95,8 @@ Book.registerSection("settings", {
     W.heading(host, "Floating outing board", -310)
     boardSlider(host, db, "outingBoardOpacity", "Background opacity", -346, 20, 100)
     boardSlider(host, db, "outingBoardScale", "Board scale", -410, 70, 150)
-    boardToggle(host, db, "outingBoardLocked", "Lock position", -474)
-    boardToggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -514)
+    toggle(host, db, "outingBoardLocked", "Lock position", -474, ns.UI.OutingBoard.refresh)
+    toggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -514, ns.UI.OutingBoard.refresh)
     host.erase = button(host, "Erase the Tome", -568, function()
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end
     end)

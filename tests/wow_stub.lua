@@ -1,7 +1,7 @@
 local env = setmetatable({}, { __index = _G })
 env.frames, env.messages, env.sounds = {}, {}, {}
 -- Forever exposes bit operations without LuaJIT's tobit helper.
-env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor, lshift = bit.lshift, rshift = bit.rshift }
+env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
 env.missingTextureMethods, env.missingFrameMethods = {}, {}
 env.sent, env.chat, env.tickers = {}, {}, {}
 env.homeGroup, env.homeRaid = false, false
@@ -463,5 +463,35 @@ env.hooksecurefunc = function(name, fn)
   env[name] = function(...) orig(...); fn(...) end
 end
 env.print = function(message) env.messages[#env.messages + 1] = message end
+
+-- Test-only indirection. Captured functions keep their identities while fixtures
+-- deliberately vary API responses. These hooks never exist in the addon.
+local apiImpl, apiWrappers = {}, {}
+local function registerAPI(path, default)
+  local owner, key = env, path
+  local namespace, method = path:match("^([^.]+)%.(.+)$")
+  if namespace then
+    env[namespace] = env[namespace] or {}
+    owner, key = env[namespace], method
+  end
+  apiImpl[path] = owner[key] or default or noop
+  local wrapper = function(...) return apiImpl[path](...) end
+  apiWrappers[wrapper] = path
+  owner[key] = wrapper
+end
+for _, path in ipairs({ "GetPlayerInfoByGUID", "IsInInstance", "UnitGUID", "UnitName",
+  "UnitIsPlayer", "UnitCanAttack", "GetBuildInfo", "GetClientDisplayExpansionLevel",
+  "GetPVPSessionStats", "GetDeathRecapLink", "UnitIsDeadOrGhost", "PlaySound",
+  "C_DeathRecap.GetRecapEvents", "C_ChatInfo.SendAddonMessage", "C_ChatInfo.RegisterAddonMessagePrefix" }) do
+  registerAPI(path)
+end
+function env.setAPI(path, fn)
+  -- Saving/restoring a wrapper restores the implementation, not recursive dispatch.
+  assert(not apiWrappers[fn], "restore APIs with resetAPI")
+  apiImpl[path] = fn or noop
+end
+local defaultImpl = {}
+for path, fn in pairs(apiImpl) do defaultImpl[path] = fn end
+function env.resetAPI(path) apiImpl[path] = defaultImpl[path] end
 
 return env

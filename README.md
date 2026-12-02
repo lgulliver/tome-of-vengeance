@@ -72,7 +72,7 @@ Realm labels disappear for your own realm and missing/unknown realms, including 
 
 An authorized Stop keeps the final result and prevents that outing from restarting through stale messages. Leaving the home group ends your local participation; rejoining the same running outing keeps your tally. An outing also ends after 30 minutes without another member's traffic. Reloading retains your active tally and resumes broadcasts while grouped. Participation belongs to each character, so logging an alt does not reuse the previous character’s score.
 
-Outing messages use only home PARTY/RAID channels. Instance kills still count locally; blocked sends are dropped, and full tallies retry on the 30-second heartbeat. While an instance group shadows home roster units, incoming outing traffic and assistant controls wait until return; the home leader can still manage locally. Client API availability and restrictions need in-game verification on each supported client.
+Outing messages use only home PARTY/RAID channels. Joining from a tally requires its sender to be the named starter or the starter to be a current guild leader/assistant in the home group. Start times must fall between 12 hours ago and five minutes ahead. Explicit `/tov outing` toggles the floating board even outside an outing; `/tov reset` clears outing state too. Instance kills still count locally; blocked sends are dropped, and full tallies retry on the 30-second heartbeat. While an instance group shadows home roster units, incoming outing traffic and assistant controls wait until return; the home leader can still manage locally. Client API availability and restrictions need in-game verification on each supported client.
 
 “Post outing summary to guild chat” defaults off. When enabled, only the member pressing Stop posts one line with totals, duration and top scorer. No other outing traffic uses guild chat. Stop flushes your final tally before ending; transport-rejected final tally/Stop messages retry every 30 seconds while you remain in the home group.
 
@@ -82,7 +82,7 @@ Recorded kills build your personal session streak; a recorded death resets it. R
 
 During an outing, a separate outing streak starts at zero, stays within your outing kills, and resets on a recorded death. Signed tallies carry current streak, best of outing and the last killer. Guildmates see tier and spree-ended toasts, limited to one per member per five seconds. Your own broadcasts never duplicate your local tier toast. Turn off **Announce guildmates' sprees** to hide remote spree toasts while keeping the board columns. No extra addon messages or guild-chat announcements are sent.
 
-Both boards show a fire texture column; hover a row for that member's best of outing. The Outing page adds a **Best spree** tile. Outing streaks and bests survive reload with the sealed outing score; this preserves the rule that a shared streak can reset only when recorded deaths increase. Personal session streak still resets on reload. Existing sealed outing scores upgrade without losing kills or deaths.
+Both boards show a fire texture column; hover a row for that member's best of outing. The Outing page adds a **Best spree** tile. Outing streaks and bests survive reload with the sealed outing score; this preserves the rule that a shared streak can reset only when recorded deaths increase. Personal session streak still resets on reload. Existing sealed outings retain authenticated local counters and spree fields during upgrade; old unsigned remote board metadata is discarded and repaired by fresh tallies.
 
 ## Guild grudges
 
@@ -90,9 +90,9 @@ An enemy who kills you during an active outing becomes a guild grudge. Repeat de
 
 Open **Outing → View grudges** for open enemies, their latest victims and repeat counts, followed by the last 20 avenged entries. **View outing** returns to the leaderboard. Hostile nameplates use a red banner for guild grudges; your own nemesis skull or killer swords take precedence. New shared grudges show a toast, except for your own death. Revenge shows “Avenged <victim>!” and credits the avenger, with sound when enabled. If a revenge arrives before the matching grudge, its packet has no victim/name: the toast says “Avenged!” and the history uses the enemy GUID until matching metadata is available.
 
-Grudge messages use the outing's signed home PARTY/RAID transport and accept only guildmates in that group during an active outing. Joining, starting or resuming syncs saved open grudges and tombstones after a random 0–10 second delay, at roughly one message per second. Entries already heard during that outing are skipped; blocked sends retry through the existing ticker. Live changes bypass the initial delay, and revenge during an outing sends immediately. No grudge traffic uses GUILD or INSTANCE_CHAT.
+Grudge messages use the outing's signed home PARTY/RAID transport and accept only guildmates in that group during an active outing. Joining, starting or resuming syncs saved open grudges and at most 20 tombstones from the last seven days after a random 0–10 second delay, at roughly one message per second. Entries already heard during that outing are skipped; blocked sends retry through the existing ticker. Live changes bypass the initial delay, and revenge during an outing sends immediately. No grudge traffic uses GUILD or INSTANCE_CHAT.
 
-Saved grudge state has its own integrity seal and stays separate from live state. A failed seal clears grudges with one chat notice and preserves personal records and outing scores. Keep at most 50 open grudges (oldest updated dropped), 20 avenged display entries and 200 recent revenge tombstones. Tombstones prevent a retained grudge generation from reopening through stale gossip; a later death creates a fresh generation. Concurrent copies merge without adding gossip counts together.
+Saved grudge state has its own integrity seal and stays separate from live state. A failed seal clears grudges with one chat notice and preserves personal records and outing scores. Keep at most 50 open grudges (oldest updated dropped), 20 avenged display entries and 200 recent revenge tombstones. Tombstones prevent a retained grudge generation from reopening through stale gossip; a later death creates a fresh generation. Concurrent copies merge without adding gossip counts together. Revenge closes all known older open copies for that enemy, even when their creation timestamps differ. Received timestamps tolerate five minutes of clock skew and synced history up to 30 days old. Remote grudge/revenge alerts share a five-second cooldown per sender. Dirty grudge state is sealed at most once per ten seconds and always on logout.
 
 
 ## How kills and deaths are counted
@@ -111,7 +111,7 @@ Classic and Forever show races from opposing factions the account has played, pl
 
 ## Limitations
 
-- Outing scores cannot be changed through in-game macros, unsigned messages or edits to `TomeOfVengeanceDB`. The addon runs on players' own PCs, so determined editing of addon files outside the game cannot be fully prevented.
+- Signatures, saved seals and cached WoW APIs deter casual in-game edits: raw `/run` messages, SavedVariables edits and API overrides. A determined player can port the public hash and forge signed messages or seals, even in game. Guild/leader checks, timestamp bounds, monotonic counters and rate plausibility rules provide the real limit; this is not tamper-proof anti-cheat.
 - Retail arena and rated-battleground tracking is best-effort. Restricted or secret combat-log events are skipped.
 - Titles are addon-only; they do not grant Blizzard character titles. Title text is English in v1.
 - Death attribution uses the last qualifying attacker, not a replay of the fight.

@@ -33,7 +33,7 @@ For fun. When the guild heads out for world PvP together in one raid group, ever
 - **Who's on the outing:** members of your current party/raid group. Comms channel `RAID` when `IsInRaid()`, else `PARTY`. Not in a group → cannot start or join.
 - **Who can start/stop:** a member of the receiver's own guild who is raid leader or assistant (party leader in a party), checked by each receiver against the sender's unit at receipt time. No guild-rank check. Messages from others are ignored. *(Builder-check call: guild membership added so a pug leader/assist can't start or stop.)*
 - **Who appears on the board:** only senders in the receiver's own guild (raid roster unit for the sender name → `UnitIsInMyGuild`). Pugs with the addon are ignored.
-- **All traffic from non-guild senders is ignored**, including TALLYs. A TALLY can only join or replace an outing when its sender is a guildmate in the group. *(Builder-check call.)*
+- **All traffic from non-guild senders is ignored**, including TALLYs. A TALLY can only join or replace an outing when its sender is a guildmate in the group and either is the named starter or that starter is a current authorised guild leader/assistant. *(Builder-check call.)*
 - **What counts:** a member's own kills and deaths recorded by the existing `Record.kill` / `Record.death` paths while their outing is active, any context (world/battleground/arena). Same detection rules as personal tracking, including the Midnight honour-confirmation.
 - **Joining:** automatic. Any group member's addon that hears a START or a TALLY for an outing it isn't in joins it (toast "Guild outing started" / "Joined guild outing"). One active outing at a time; a newer outing (later start time) replaces an older one.
 - **Ending:** STOP from an authorised sender; or you leave the group (you leave the outing, final board kept); or 30 minutes with no START/TALLY traffic for this outing from any *other* member (handles leader disconnect and missed STOPs).
@@ -54,14 +54,14 @@ For fun. When the guild heads out for world PvP together in one raid group, ever
 - Plain `|`-delimited text, ≤255 bytes, unreleased VERSION remains 1:
   - `S|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<signature>` — start.
   - `E|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<signature>` — stop.
-  - `T|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<signature>` — tally.
-- Signature: eight lowercase hex digits of 32-bit FNV-1a over `key|sender|kind|id|startedAt|kills|deaths|seq`. Numbers use unsigned decimal integers. Constant key and hash stay module-private; hash uses plain arithmetic only (no `bit` library, which differs between clients; Forever lacks `bit.tobit`). This is a keyed integrity check, not cryptographic authentication against a modified client.
+  - `T|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<streak>|<best>|<killer>|<signature>` — tally.
+- Signature: eight lowercase hex digits of 32-bit FNV-1a over `key|sender|kind|id|startedAt|kills|deaths|seq`. T signatures append streak, best and killer after seq; all spree fields share counter monotonicity, rate and time bounds. Numbers use unsigned decimal integers. Constant key and hash stay module-private; hash uses plain arithmetic only (no `bit` library, which differs between clients; Forever lacks `bit.tobit`). This is a keyed integrity check, not cryptographic authentication against a modified client.
 - Sender is the actual `CHAT_MSG_ADDON` sender, normalized to `Name-Realm`: append local normalized realm when absent, remove whitespace. Sender is not taken from message content. Missing or invalid signatures are dropped before state changes for all three kinds.
-- Each sender increments its own sequence on every outbound S/E/T within an outing. Resends of queued final messages retain their original signed payloads. Lower sequences are dropped; TALLY kills and deaths cannot decrease. Rejected messages change neither counters nor last-accepted time.
-- TALLY kill increase may be at most `(seconds since previous accepted tally) / 2 + 1`; excess is dropped, never clamped. First tally uses zero kills at `startedAt` as baseline, allowing late joiners while rejecting immediate 999 jumps.
-- Runtime outing state is private and detached from SavedVariables; UI reads private state. Each saved snapshot includes `seal = hash(key|save|id|startedAt|me.kills|me.deaths|seq)`. On ADDON_LOADED, a missing/bad seal resets own kills/deaths and sequence to zero and prints once: `Tome of Vengeance: outing tally failed its integrity check and was reset.` Older unsealed outings follow this same rule. Personal kill/death records are unaffected.
+- Each sender increments its own sequence on every outbound S/E/T within an outing. Resends of queued final messages retain their original signed payloads. Equal or lower sequences are dropped; TALLY kills and deaths cannot decrease. Rejected messages change neither counters nor last-accepted time.
+- TALLY kill increase may be at most `(seconds since previous accepted tally) / 2 + 1`; excess is dropped, never clamped. First tally uses zero kills at `max(startedAt, now - 43200)` as baseline, allowing late joiners while rejecting immediate 999 jumps.
+- Runtime outing state is private and detached from SavedVariables; UI reads private state. Each snapshot seals canonical length-delimited, sorted plain data covering all outing fields, including local and remote scores/sprees, starter, endedAt, endedIds and replay sequences. Missing/bad seals clear untrusted outing state and print one integrity notice. Legacy seals retain authenticated local fields only; fresh tallies repair discarded remote rows. Personal records remain unaffected.
 - `outingId` = starter's `Name-Realm` + `:` + `startedAt`. `startedAt` = `GetServerTime()` at start.
-- Every TALLY carries `outingId` + `startedAt`, so any client can join from a TALLY alone. Authority to *start* applies to S only; a client may join via T without having seen S (the outing was already legitimately running).
+- Every TALLY carries `outingId` + `startedAt`, so any client can join from a TALLY alone. A T may join without a prior S only if its sender is the named starter or that starter currently passes guild leader/assistant authorisation. S still requires leader/assistant authority. S/T start times must be within `[now - 43200, now + 300]`; only active outings participate in newer-start comparison. Keep at most 20 ended IDs.
 - Unknown version → ignore message. Malformed → ignore.
 - Throttle: on change at most one TALLY per 2 s per client; heartbeat 30 s while active. Leader sends S again with each own heartbeat for the first 2 minutes to catch slow loaders (cheap, idempotent).
 
@@ -81,3 +81,7 @@ For fun. When the guild heads out for world PvP together in one raid group, ever
 - Toast wording beyond the two given.
 - Internal module split beyond `Core/Outing.lua` (e.g. `UI/Outing.lua` for the floating board, `UI/Pages/Outing.lua` for the Tome section).
 - How the smoke test stubs `C_ChatInfo` and group/guild APIs (`tests/wow_stub.lua`).
+
+## Review hardening (2026-12-02)
+
+Signatures, saved seals and cached WoW APIs deter casual in-game edits (raw `/run` messages, SavedVariables edits and API overrides). A determined player can port the public hash and forge messages or seals, even in game. Guild/leader checks and timestamp, monotonicity and rate plausibility rules provide the real limit; no tamper-proof guarantee is made.
