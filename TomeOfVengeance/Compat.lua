@@ -43,6 +43,8 @@ local GetServerTime = GetServerTime
 local GetNormalizedRealmName = GetNormalizedRealmName
 local GetPVPSessionStats = GetPVPSessionStats
 
+local globals = _G
+
 local Compat = {}
 ns.Compat = Compat
 
@@ -122,6 +124,10 @@ function Compat.context()
   }
 end
 
+function Compat.loadSoundPacks()
+  ns.Data.Sounds.loadPacks(rawget(globals, "TomeOfVengeancePacks"), IsKnownFile)
+end
+
 function Compat.soundChoices(kind)
   local choices = {}
   for _, entry in ipairs(ns.Data.Sounds.LIST[kind] or ns.Data.Sounds.LIST.nemesis) do
@@ -131,6 +137,19 @@ function Compat.soundChoices(kind)
   for slot = 1, 5 do
     if not IsKnownFile or IsKnownFile(ns.Data.Sounds.customPath(slot)) then
       choices[#choices + 1] = { key = { kind = "custom", slot = slot }, label = "Custom " .. slot, group = "Custom" }
+    end
+  end
+  for _, pack in ipairs(ns.Data.Sounds.packs) do
+    for _, category in ipairs(ns.Data.Sounds.CATEGORIES) do
+      local clips = pack.categories[category]
+      if clips then
+        choices[#choices + 1] = { key = { kind = "peon", pack = pack.name, category = category },
+          label = "Random: " .. category, group = pack.display_name }
+        for _, clip in ipairs(clips) do
+          choices[#choices + 1] = { key = { kind = "peon", pack = pack.name, path = clip.path },
+            label = clip.label, group = pack.display_name }
+        end
+      end
     end
   end
   if LSM then
@@ -156,6 +175,7 @@ function Compat.playSound(value, fallback)
   if type(value) == "table" then
     key = fallback or "RAID_WARNING"
     if value.kind == "custom" then path = ns.Data.Sounds.customPath(value.slot)
+    elseif value.kind == "peon" then path = ns.Data.Sounds.peonPath(value)
     elseif value.kind == "lsm" and LSM and LSM:IsValid("sound", value.name) then
       path = LSM:Fetch("sound", value.name, true)
     end

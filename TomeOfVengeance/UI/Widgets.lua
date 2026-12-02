@@ -155,7 +155,7 @@ function W.soundPicker(host, kind, y)
   control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
   local function refresh()
     local value = selected()
-    local label = type(value) == "table" and (value.name or "Custom " .. value.slot) or value
+    local label = type(value) == "table" and (value.name or value.pack or "Custom " .. tostring(value.slot)) or value
     for _, entry in ipairs(choices()) do if checked(entry.key) then label = entry.label end end
     if control.label then
       control.label:SetText(label .. " ›")

@@ -121,6 +121,28 @@ Classic and Forever show races from opposing factions the account has played, pl
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for checks, packaging and release configuration. Released under the [MIT licence](LICENSE).
 
+## Using OpenPeon sound packs
+
+1. Download and extract an OpenPeon / CESP v1.0 pack from [OpenPeon](https://openpeon.com). Its root must contain `openpeon.json`.
+2. Get this repository's source and run the converter with Python 3.9 or newer:
+
+   ```sh
+   python3 tools/peon2tov/peon2tov.py /path/to/extracted-pack --out ./build
+   ```
+
+   Install `ffmpeg` on PATH if the pack contains `.wav` files. `.mp3` and `.ogg` files need no extra tools. `--out` defaults to `./build`; it may also point directly to your client's `Interface/AddOns` directory. Existing pack folders are never overwritten: move or remove the old folder yourself before converting an update.
+3. Copy the generated `TomeOfVengeance_Peon_<name>/` folder into your client's `Interface/AddOns/` directory, alongside `TomeOfVengeance/`. Keep each TOC directly inside its addon folder.
+4. **Restart the game client fully.** `/reload` cannot discover newly installed addon files.
+5. Open `/tov settings`. Each pack has its own group in every sound picker. Choose a clip or `Random: <category>`; random choices avoid immediate repeats when multiple clips exist. Categories are not assigned to alerts automatically. The Play button previews your choice.
+
+The converter checks CESP 1.0 metadata, relative paths, file signatures, the 1 MB per-file limit and SHA-256 hashes when supplied. Invalid clips and unknown categories produce warnings; no usable clips means conversion fails. WAV files become Ogg Vorbis; MP3 and Ogg files are copied. Pack `LICENSE` and `README.md` files are retained when safe. The generated TOC uses this source checkout's interface list, with a built-in fallback when the tool is copied elsewhere.
+
+At login, Tome accepts up to 50 pack entries and examines up to 500 clips total. It rejects malformed data, control text and unsafe paths; unavailable files are hidden where the client supports file checks. Removing a pack restores the alert's built-in default. LibSharedMedia registrations remain available through the existing Installed packs group.
+
+**Packs are installed by the player; many contain audio owned by game studios; you are responsible for having the right to use any pack; Tome of Vengeance does not distribute pack audio.**
+
+The converter ships in repository source under `tools/`, excluded from addon release zips. It does not download packs or run peon-ping.
+
 ## Custom sounds
 
 Open `/tov settings` to choose and preview unlock, title, nemesis and spree sounds.

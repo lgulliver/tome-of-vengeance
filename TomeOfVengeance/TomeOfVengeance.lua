@@ -338,6 +338,7 @@ local function handle(event, ...)
     saveGrudges(true)
     saveOuting()
   elseif event == "PLAYER_LOGIN" then
+    C.loadSoundPacks()
     if not outingTicker and C_Timer_NewTicker then
       outingTicker = C_Timer_NewTicker(1, function() pcall(outingTick) end)
     end

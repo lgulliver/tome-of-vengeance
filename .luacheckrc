@@ -7,6 +7,7 @@ unused_args = false
 
 globals = {
   "TomeOfVengeanceDB",
+  "TomeOfVengeancePacks", -- Data-only registry supplied by optional player-installed packs.
   "SLASH_TOMEOFVENGEANCE1",
   "SLASH_TOMEOFVENGEANCE2",
   "SlashCmdList",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add player-installed OpenPeon / CESP 1.0 sound packs: a source-only Python converter validates untrusted manifests, paths, audio signatures and hashes, converts WAV with ffmpeg, and generates separate WoW addons without distributing audio.
+- Validate pack data at login, add per-pack clip and random-category choices with no immediate repeats, filter unknown files, and fall back to built-in defaults when packs disappear. Cover converter security, pack validation and UI integration in CI.
+
 - Add five external custom sound slots and optional LibSharedMedia sound-pack choices for all four alert pickers. Filter known files, preview missing-file hints, refresh registered sounds, and fall back to each alert's built-in default when a pack is missing. Preserve existing saved sound keys.
 - Load unmodified embedded libraries before addon files, document their licenses, and add a source-only sound-pack template without audio. Verify all five release archives include complete Libs and exclude tools.
 

@@ -1856,4 +1856,51 @@ do
   print("PASS smoke custom sounds no PlaySoundFile")
 end
 
+
+for _, mode in ipairs({ "modern", "legacy", "cycle", "no-known-file" }) do
+  local env = dofile("tests/wow_stub.lua")
+  if mode == "modern" then env.modernControls() end
+  if mode == "cycle" then env.UIDropDownMenu_Initialize = nil end
+  local prefix = "Interface\\AddOns\\TomeOfVengeance_Peon_peon\\sounds\\"
+  local plays = {}
+  env.PlaySoundFile = function(path, channel) plays[#plays + 1] = path; return channel == "Master" end
+  if mode ~= "no-known-file" then
+    env.C_UIFileAsset = { IsKnownFile = function(path) return path == prefix .. "one.ogg" or path == prefix .. "two.ogg" end }
+  end
+  local ns = loadAddon(env, true)
+  -- Pack loaded after main addon, before login: exercises real event wiring.
+  env.TomeOfVengeancePacks = { { name = "peon", display_name = "Orc Peon", categories = {
+    ["task.complete"] = { { label = "Done", path = prefix .. "one.ogg" },
+      { label = "Again", path = prefix .. "two.ogg" }, { label = "Missing", path = prefix .. "missing.ogg" } },
+  } }, { name = "../hostile", display_name = "Bad", categories = {} } }
+  env.fire("PLAYER_LOGIN")
+  ns.UI.Book.open("settings")
+  local pair = env.TomeOfVengeanceBook.rightPage.sounds.title
+  if mode == "cycle" then
+    for _ = 1, 30 do
+      pair.select:Click()
+      local value = ns.App.db.settings.sounds.title
+      if type(value) == "table" and value.kind == "peon" and value.category then break end
+    end
+  else
+    local found = false
+    for _, item in ipairs(env.openMenu(pair.select)) do
+      if item.text == "Random: task.complete" then item.func(); found = true end
+      check(item.text ~= "Bad", "hostile pack excluded")
+    end
+    check(found, mode .. " random menu entry exists")
+  end
+  check(ns.App.db.settings.sounds.title.kind == "peon", mode .. " peon selected")
+  pair.play:Click(); local first = plays[#plays]
+  pair.play:Click(); check(plays[#plays] ~= first, mode .. " random avoids immediate repeat")
+  if mode ~= "no-known-file" then check(#ns.Data.Sounds.packs[1].categories["task.complete"] == 2, "unknown file filtered") end
+  ns.App.db.settings.sounds.title = { kind = "peon", pack = "peon", path = prefix .. "one.ogg" }
+  pair.play:Click(); check(plays[#plays] == prefix .. "one.ogg", "explicit clip playback")
+  env.TomeOfVengeancePacks = nil
+  env.fire("PLAYER_LOGIN")
+  pair.play:Click()
+  check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT.PVP_THROUGH_QUEUE or 8959), "missing peon pack default")
+  print("PASS smoke OpenPeon " .. mode)
+end
+
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

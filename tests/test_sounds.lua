@@ -26,3 +26,84 @@ T.test("migration_preserves_old_strings_and_new_sound_tables", function()
   T.eq(db.settings.sounds, { unlock = "READY_CHECK", title = "RAID_WARNING",
     nemesis = { kind = "custom", slot = 2 }, spree = { kind = "lsm", name = "ToV: Test" } })
 end)
+
+local S = ns.Data.Sounds
+local prefix = "Interface\\AddOns\\TomeOfVengeance_Peon_peon\\sounds\\"
+local function pack()
+  return { name = "peon", display_name = "Orc Peon", license = "MIT", categories = {
+    ["task.complete"] = { { label = "Done", path = prefix .. "one.ogg" },
+      { label = "Again", path = prefix .. "two.mp3" } },
+  } }
+end
+
+T.test("peon_registry_validates_copies_and_filters", function()
+  local good = pack()
+  local hostile = pack(); hostile.name = "../escape"
+  local badPath = pack(); badPath.categories["task.complete"][1].path = prefix .. "..\\evil.ogg"
+  badPath.categories["task.complete"][2].path = "Interface\\AddOns\\Other\\two.ogg"
+  S.loadPacks({ hostile, badPath, good }, function(path) return path ~= prefix .. "two.mp3" end)
+  T.eq(#S.packs, 1)
+  T.eq(#S.packs[1].categories["task.complete"], 1)
+  good.display_name = "Changed"; good.categories["task.complete"][1].path = "evil"
+  T.eq(S.packs[1].display_name, "Orc Peon")
+  T.eq(S.peonPath({ pack = "peon", path = prefix .. "one.ogg" }), prefix .. "one.ogg")
+  S.loadPacks(nil)
+end)
+
+T.test("peon_random_avoids_repeat_and_preserves_values", function()
+  S.loadPacks({ pack() })
+  local value = { kind = "peon", pack = "peon", category = "task.complete" }
+  T.eq(S.forKind("title", { sounds = { title = value } }), value)
+  local last
+  for _ = 1, 20 do
+    local path = S.peonPath(value, function() return 1 end)
+    T.ok(path == prefix .. "one.ogg" or path == prefix .. "two.mp3")
+    T.ok(path ~= last); last = path
+  end
+  T.ok(not S.same(value, { kind = "peon", pack = "other", category = "task.complete" }))
+  T.ok(not S.same(value, { kind = "peon", pack = "peon", path = prefix .. "one.ogg" }))
+  T.eq(S.peonPath({ pack = "peon", path = "evil" }), nil)
+  S.loadPacks({})
+  T.eq(S.peonPath(value), nil)
+  T.eq(S.forKind("title", { sounds = { title = value } }), "PVP_THROUGH_QUEUE")
+end)
+
+T.test("peon_hostile_types_metatables_caps_and_duplicates", function()
+  local called = false
+  local meta = setmetatable({}, { __index = function() called = true; error("executed") end })
+  local bad = pack(); bad.categories = meta
+  S.loadPacks({ meta, bad, false, pack(), pack() })
+  T.eq(called, false); T.eq(#S.packs, 1)
+  local many = {}
+  for i = 1, 60 do local p = pack(); p.name = "p" .. i
+    p.categories["task.complete"][1].path = "Interface\\AddOns\\TomeOfVengeance_Peon_" .. p.name .. "\\one.ogg"
+    p.categories["task.complete"][2] = nil; many[i] = p
+  end
+  S.loadPacks(many); T.eq(#S.packs, 50)
+  local p = pack(); p.categories["task.complete"] = {}
+  for i = 1, 600 do p.categories["task.complete"][i] = { label = "clip", path = prefix .. i .. ".ogg" } end
+  S.loadPacks({ p }); T.eq(#S.packs[1].categories["task.complete"], 500)
+  for _, path in ipairs({ prefix .. "a..ogg", prefix .. "a/one.ogg", prefix .. "bad;.ogg", prefix .. "bad.wav" }) do
+    local h = pack(); h.categories["task.complete"] = { { label = "bad", path = path } }
+    S.loadPacks({ h }); T.eq(#S.packs, 0)
+  end
+  for _, label in ipairs({ "bad\000", "bad\n", "|Hplayer:evil|h", string.rep("x", 257) }) do
+    local h = pack(); h.categories["task.complete"] = { { label = label, path = prefix .. "one.ogg" } }
+    S.loadPacks({ h }); T.eq(#S.packs, 0)
+  end
+  S.loadPacks(meta); T.eq(called, false)
+  S.loadPacks({})
+end)
+
+T.test("peon_shared_clip_stays_in_each_category_and_single_clip_repeats", function()
+  local p = pack()
+  p.categories["task.error"] = { { label = "Same file", path = prefix .. "one.ogg" } }
+  S.loadPacks({ p })
+  T.eq(S.packs[1].categories["task.error"], p.categories["task.error"])
+  local value = { kind = "peon", pack = "peon", category = "task.error" }
+  T.eq(S.peonPath(value), prefix .. "one.ogg")
+  T.eq(S.peonPath(value), prefix .. "one.ogg")
+  S.loadPacks({ p }, function() error("unavailable") end)
+  T.eq(#S.packs, 0)
+  S.loadPacks({})
+end)
