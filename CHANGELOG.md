@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added guild outings: home-party/raid tally sync, live Tome leaderboard, movable floating board, saved final result and optional guild-chat summary.
+
 - Redesigned the Tome with Blizzard-style panels, a section sidebar, icons and stat tiles
 
 - Added Guilds page ranking enemy guilds

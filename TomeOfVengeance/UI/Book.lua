@@ -29,6 +29,8 @@ local function region(parent, kind)
   end
   child:ClearAllPoints()
   child:SetAlpha(1)
+  if child.own then child.own:Hide() end
+  if kind == "Button" or kind == "CheckButton" then child:SetEnabled(true) end
   child:Show()
   return child
 end
@@ -162,6 +164,14 @@ function Book.open(section, key)
     entry.label:SetTextColor(unpack(entry.id == section and Theme.TEXT or Theme.HEADING))
   end
   frame:Show()
+end
+
+function Book.refresh(section)
+  if not Book.isShown() or frame.section ~= section then return end
+  local left, right = frame.leftPaper.scroll:GetVerticalScroll(), frame.rightPaper.scroll:GetVerticalScroll()
+  Book.open(section, frame.key)
+  frame.leftPaper.scroll:SetVerticalScroll(left)
+  frame.rightPaper.scroll:SetVerticalScroll(right)
 end
 
 function Book.toggle()

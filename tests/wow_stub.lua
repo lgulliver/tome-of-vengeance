@@ -1,5 +1,10 @@
 local env = setmetatable({}, { __index = _G })
 env.frames, env.messages, env.sounds = {}, {}, {}
+env.sent, env.chat, env.tickers = {}, {}, {}
+env.homeGroup, env.homeRaid = false, false
+env.roster = {}
+env.LE_PARTY_CATEGORY_HOME = 1
+env.Enum = { SendAddonMessageResult = { Success = 0 }, RegisterAddonMessagePrefixResult = { Success = 0 } }
 env.SlashCmdList, env.StaticPopupDialogs = {}, {}
 env.WOW_PROJECT_ID, env.WOW_PROJECT_MAINLINE = 1, 1
 env.Settings = {
@@ -154,7 +159,10 @@ methods.SetScrollChild = function(self, child) self._scrollChild = child end
 methods.SetVerticalScroll = function(self, value) self._scroll = value end
 methods.GetVerticalScroll = function(self) return self._scroll or 0 end
 methods.GetVerticalScrollRange = function(self) return math.max(0, self._scrollChild:GetHeight() - 420) end
+methods.SetEnabled = function(self, value) self._enabled = value end
+methods.IsEnabled = function(self) return self._enabled ~= false end
 methods.Click = function(self)
+  if self._enabled == false then return end
   if self._kind == "CheckButton" then self._checked = not self._checked end
   runScript(self, "OnClick")
 end
@@ -257,13 +265,70 @@ env.advance = function(seconds)
   end
 end
 
+env.elapse = function(seconds)
+  for _ = 1, seconds do
+    clock = clock + 1
+    for _, ticker in ipairs(env.tickers) do ticker.fn() end
+  end
+end
+
 -- WoW API stubs --------------------------------------------------------------
+env.GetServerTime = function() return 1000 + clock - 100 end
+env.C_Timer = { NewTicker = function(interval, fn)
+  assert(interval == 1)
+  local ticker = { fn = fn }
+  env.tickers[#env.tickers + 1] = ticker
+  return ticker
+end }
+env.IsInGroup = function(category)
+  assert(category == 1 or category == 2)
+  return category == 2 and env.instance == true or category == 1 and env.homeGroup
+end
+env.IsInRaid = function(category) assert(category == 1); return env.homeRaid end
+env.GetNumGroupMembers = function(category)
+  assert(category == 1)
+  return env.homeRaid and #env.roster or env.homeGroup and #env.roster + 1 or 0
+end
+env.UnitIsInMyGuild = function(unit)
+  if unit == "player" then return env.guilded ~= false end
+  local i = tonumber(unit:match("%d+"))
+  return env.roster[i] and env.roster[i].guild or false
+end
+env.UnitIsGroupLeader = function(unit, category)
+  assert(category == 1)
+  if unit == "player" then return env.leader == true end
+  local i = tonumber(unit:match("%d+"))
+  return env.roster[i] and env.roster[i].leader or false
+end
+env.UnitIsGroupAssistant = function(unit)
+  if unit == "player" then return env.assistant == true end
+  local i = tonumber(unit:match("%d+"))
+  return env.roster[i] and env.roster[i].assistant or false
+end
+env.C_ChatInfo = {
+  RegisterAddonMessagePrefix = function(prefix) env.prefix = prefix; return 0 end,
+  SendAddonMessage = function(prefix, text, channel)
+    if env.sendFailure == "error" then error("send blocked") end
+    if env.sendFailure == "false" then return false end
+    if env.sendFailure == "enum" then return 8 end
+    env.sent[#env.sent + 1] = { prefix = prefix, text = text, channel = channel }
+    return 0
+  end,
+}
+env.SendChatMessage = function(text, channel) env.chat[#env.chat + 1] = { text = text, channel = channel } end
 
 env.CombatLogGetCurrentEventInfo = function() return unpack(env.cleu or {}) end
 env.GetClientDisplayExpansionLevel = function() return 11 end
 env.GetBuildInfo = function() return "12.0", "", "", 120100 end
 env.UnitGUID = function(unit) return unit == "player" and "ME" or "E1" end
-env.UnitName = function(unit) return unit == "player" and "Hero" or "Fizz" end
+env.UnitName = function(unit)
+  if unit == "player" then return "Hero", "Home" end
+  local i = tonumber(unit:match("%d+"))
+  local entry = i and env.roster[i]
+  if entry then return entry.name, entry.realm or "Home" end
+  if unit:match("^raid") or unit:match("^party") then return end
+  return "Fizz"
+end
 env.GetRealmName = function() return "Home" end
 env.UnitFactionGroup = function() return "Horde" end
 env.GetPlayerInfoByGUID = function()

@@ -5,11 +5,12 @@ local Store = {}
 Store.DEFAULTS = {
   version = 1,
   settings = {
+    outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true,
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING" },
   },
   players = {}, races = {}, classes = {}, total = { kills = 0, deaths = 0 },
-  titles = {}, ledger = {}, factionsSeen = {},
+  titles = {}, ledger = {}, factionsSeen = {}, outing = {},
 }
 
 local function fillMissing(target, defaults)
@@ -32,6 +33,19 @@ function Store.migrate(db)
   fillMissing(db, Store.DEFAULTS)
   db.version = 1
   return db
+end
+
+-- SavedVariables are account-wide; each character owns its participation/tally.
+function Store.outingFor(db, me)
+  local current = db.outing
+  if current.meName and current.meName ~= me then
+    db.outingByCharacter = db.outingByCharacter or {}
+    db.outingByCharacter[current.meName] = current
+    db.outing = db.outingByCharacter[me] or {}
+    db.outingByCharacter[me] = nil
+  end
+  db.outing.meName = me
+  return db.outing
 end
 
 local identityFields = { "name", "realm", "raceFile", "raceID", "classFile", "faction", "level", "guild" }

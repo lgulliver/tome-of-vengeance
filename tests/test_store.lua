@@ -4,6 +4,7 @@ T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
   T.eq(db.version, 1)
   T.eq(db.settings, {
+    outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true,
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING" },
   })
@@ -84,4 +85,29 @@ end)
 
 T.test("char_key", function()
   T.eq(ns.Store.charKey("Me", "Stormrage"), "Me-Stormrage")
+end)
+
+T.test("store_defaults_outing", function()
+  local db = ns.Store.migrate({ total = { kills = 9, deaths = 2 } })
+  T.eq(db.outing, {})
+  T.eq(db.settings.outingBoard, {})
+  T.eq(db.settings.outingBoardEnabled, true)
+  T.eq(db.settings.outingSummary, false)
+  T.eq(db.total, { kills = 9, deaths = 2 })
+  local second = ns.Store.migrate({})
+  db.outing.id = "Hero-Home:100"
+  db.settings.outingBoard.x = 20
+  T.eq(second.outing, {}); T.eq(second.settings.outingBoard, {})
+end)
+
+T.test("outing_state_belongs_to_character", function()
+  local hero = { id = "Bob-Home:100", startedAt = 100, starter = "Bob-Home", meName = "Hero-Home",
+    me = { kills = 7, deaths = 2 }, members = {}, lastOther = 101 }
+  local db = ns.Store.migrate({ outing = hero })
+  local alt = ns.Store.outingFor(db, "Alt-Home")
+  T.eq(db.outing, alt); T.ok(not ns.Outing.isActive(alt)); T.eq(alt.meName, "Alt-Home")
+  T.eq(db.outingByCharacter["Hero-Home"].me.kills, 7)
+  local restored = ns.Store.outingFor(db, "Hero-Home")
+  T.ok(rawequal(restored, hero)); T.ok(ns.Outing.isActive(restored))
+  T.eq(restored.me.kills, 7); T.eq(db.outingByCharacter["Alt-Home"], alt)
 end)

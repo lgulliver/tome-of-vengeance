@@ -12,6 +12,7 @@ Remember every enemy player you've slain and every foe who slew you, in a PvP jo
 - Nemesis alerts and a recent encounters ledger.
 - Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
 - Movable Tome window, minimap launcher and settings inside the Tome.
+- Guild outings with a live leaderboard, movable top-five board and saved last result.
 
 ## Screenshots
 
@@ -37,10 +38,25 @@ If your launcher uses a different installation location, open that client's inst
 |---------|--------|
 | `/tov` | Toggle the Tome |
 | `/tov settings` | Open settings |
+| `/tov outing` | Toggle the floating outing board |
+| `/tov outing start` | Start a guild outing as home-group leader or raid assistant |
+| `/tov outing stop` | Stop the outing as home-group leader or raid assistant |
 | `/tov reset` | Ask for confirmation before erasing the Tome |
 | `/tov debug` | Print client flavour, expansion, kill/death data source and record counts |
 
 The `/tome` alias is dropped because [DungeonTome](https://www.curseforge.com/wow/addons/dungeontome-forever) and [Chronicle Tome](https://www.curseforge.com/wow/addons/chronicle-tome) already document it. CurseForge and Wago slash-clash searches on 2026-11-07 found no documented `/tov` conflict; search indexing is incomplete.
+
+## Guild outings
+
+Gather guildmates in one home party or raid. A guildmate who leads the group (or is a raid assistant) starts the outing from the Tome's Outing section or `/tov outing start`. Members running the addon join automatically when they receive a start or tally. Pugs are ignored.
+
+Each member broadcasts their own running kills and deaths, using the same recording rules as personal tracking. The Tome shows totals, duration, MVP and the full leaderboard; the floating board shows the top five plus your row. Drag it to save its position. Its close button hides it for the current outing; a new outing shows it again. “Show outing board” in settings controls automatic display.
+
+An authorized Stop keeps the final result and prevents that outing from restarting through stale messages. Leaving the home group ends your local participation; rejoining the same running outing keeps your tally. An outing also ends after 30 minutes without another member's traffic. Reloading retains your active tally and resumes broadcasts while grouped. Participation belongs to each character, so logging an alt does not reuse the previous character’s score.
+
+Outing messages use only home PARTY/RAID channels. Instance kills still count locally; blocked sends are dropped, and full tallies retry on the 30-second heartbeat. While an instance group shadows home roster units, incoming outing traffic and assistant controls wait until return; the home leader can still manage locally. Client API availability and restrictions need in-game verification on each supported client.
+
+“Post outing summary to guild chat” defaults off. When enabled, only the member pressing Stop posts one line with totals, duration and top scorer. No other outing traffic uses guild chat. Stop flushes your final tally before ending; transport-rejected final tally/Stop messages retry every 30 seconds while you remain in the home group.
 
 ## How kills and deaths are counted
 

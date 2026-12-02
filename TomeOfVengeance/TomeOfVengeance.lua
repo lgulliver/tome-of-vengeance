@@ -18,6 +18,103 @@ function App.toggle()
   if ns.UI and ns.UI.Book then pcall(ns.UI.Book.toggle) end
 end
 
+local O = ns.Outing
+local outingTicker, lastTally, lastPayload, sendingId
+
+function App.refreshOuting(event)
+  if ns.UI.OutingBoard then ns.UI.OutingBoard.refresh(event) end
+  if ns.UI.OutingPage then ns.UI.OutingPage.refresh() end
+  if event == "started" or event == "joined" then
+    App.announce({ { kind = "outing", header = "Tome of Vengeance",
+      title = event == "started" and "Guild outing started" or "Joined guild outing" } })
+  end
+end
+
+function App.canManageOuting()
+  local auth = C.senderAuth(C.me())
+  return auth.guild and auth.leader
+end
+
+local function send(msg) return C.sendOuting(O.encode(msg)) end
+
+local function tally(now)
+  local state = App.db.outing
+  local msg = { kind = "T", id = state.id, startedAt = state.startedAt,
+    kills = state.me.kills, deaths = state.me.deaths }
+  local payload = O.encode(msg)
+  -- Failed attempts are throttled too; heartbeat sends the full tally again.
+  C.sendOuting(payload)
+  lastTally, lastPayload, sendingId = now, payload, state.id
+  state.lastMe = now
+end
+
+function App.startOuting()
+  if not C.groupChannel() then print("Tome of Vengeance: Join a home party or raid to start an outing."); return end
+  if not App.canManageOuting() then print("Tome of Vengeance: Only the group leader or a raid assistant can start the outing."); return end
+  local state, now = App.db.outing, C.outingTime()
+  if O.isActive(state) then return end
+  local msg = O.start(state, C.me(), now)
+  if not msg then return end
+  send(msg)
+  lastTally, lastPayload, sendingId = now, nil, state.id
+  App.refreshOuting("started")
+end
+
+local function retryStops(now)
+  local state = App.db.outing
+  if not C.groupChannel() then state.pendingStops = nil; return end
+  for id, pending in pairs(state.pendingStops or {}) do
+    if now - pending.attemptedAt >= O.HEARTBEAT then
+      pending.attemptedAt = now
+      if C.sendOuting(pending.tally) and C.sendOuting(pending.stop) then state.pendingStops[id] = nil end
+    end
+  end
+end
+
+function App.stopOuting()
+  if not App.canManageOuting() then return end
+  local state, now = App.db.outing, C.outingTime()
+  if not O.isActive(state) then return end
+  local payload = O.encode({ kind = "T", id = state.id, startedAt = state.startedAt,
+    kills = state.me.kills, deaths = state.me.deaths })
+  local msg = O.stop(state, now)
+  local stopPayload = O.encode(msg)
+  -- Flush the final score before STOP, including after a blocked send recovers.
+  if not (C.sendOuting(payload) and C.sendOuting(stopPayload)) then
+    state.pendingStops = state.pendingStops or {}
+    state.pendingStops[msg.id] = { tally = payload, stop = stopPayload, attemptedAt = now }
+  end
+  if App.db.settings.outingSummary and ns.UI.OutingBoard then
+    local post = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if post then pcall(post, ns.UI.OutingBoard.summary(state), "GUILD") end
+  end
+  App.refreshOuting("ended")
+end
+
+local function outingTick()
+  if not App.db then return end
+  local state, now = App.db.outing, C.outingTime()
+  retryStops(now)
+  if O.isActive(state) then
+    if not C.groupChannel() then
+      O.leaveGroup(state, now)
+      App.refreshOuting("ended")
+      return
+    end
+    if O.tick(state, now) then App.refreshOuting("ended"); return end
+    local payload = O.encode({ kind = "T", id = state.id, startedAt = state.startedAt,
+      kills = state.me.kills, deaths = state.me.deaths })
+    local heartbeat = not lastTally or now - lastTally >= O.HEARTBEAT
+    if sendingId ~= state.id or heartbeat or (payload ~= lastPayload and now - lastTally >= O.THROTTLE) then
+      if heartbeat and state.starter == C.me() and now - state.startedAt < O.RESEND_START then
+        send({ kind = "S", id = state.id, startedAt = state.startedAt })
+      end
+      tally(now)
+    end
+  end
+  App.refreshOuting()
+end
+
 local function short(name)
   if not name then return end
   if Ambiguate then return Ambiguate(name, "short") end
@@ -54,6 +151,7 @@ end
 local function recordDeath(result, ctx)
   local entry = names[result.who.guid]
   App.announce(ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx))
+  ns.Outing.credit(App.db.outing, "deaths")
 end
 
 -- The recap can fill in a moment after death.
@@ -66,6 +164,7 @@ end
 
 local function credit(held)
   App.announce(ns.Record.kill(App.db, held.who, held.ctx))
+  ns.Outing.credit(App.db.outing, "kills")
 end
 
 local function handle(event, ...)
@@ -77,14 +176,44 @@ local function handle(event, ...)
     if ns.UI and ns.UI.Book and ns.UI.Book.create then ns.UI.Book.create() end
     if ns.UI and ns.UI.Minimap then ns.UI.Minimap.create() end
     if ns.UI and ns.UI.Settings then ns.UI.Settings.create() end
+    C.registerOutingPrefix()
+    ns.Store.outingFor(App.db, C.me())
     return
   end
   if not App.db then return end
   if event == "PLAYER_LOGIN" then
+    if not outingTicker and C_Timer and C_Timer.NewTicker then
+      outingTicker = C_Timer.NewTicker(1, function() pcall(outingTick) end)
+    end
+    local state = App.db.outing
+    if O.isActive(state) then
+      if C.groupChannel() then
+        if O.tick(state, C.outingTime()) then App.refreshOuting("ended")
+        else tally(C.outingTime()); App.refreshOuting("resumed") end
+      else O.leaveGroup(state, C.outingTime()) end
+    end
     combat.playerGUID = C.playerGUID()
     honorKills = C.honorableKills()
     local faction = C.context().faction
     if faction then App.db.factionsSeen[faction] = true end
+  elseif event == "CHAT_MSG_ADDON" then
+    local prefix, text, channel, sender = ...
+    if C.isSecret(prefix) or C.isSecret(text) or C.isSecret(sender) then return end
+    if prefix ~= O.PREFIX or channel ~= C.groupChannel() or not C.groupChannel() then return end
+    sender = C.normalizeName(sender)
+    if sender == C.me() then return end
+    local msg = O.decode(text)
+    if not msg then return end
+    local state = App.db.outing
+    state.meName = C.me()
+    local change = O.receive(state, msg, sender, C.senderAuth(sender), C.outingTime())
+    if change then App.refreshOuting(change) end
+  elseif event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
+    if not C.groupChannel() then App.db.outing.pendingStops = nil end
+    if not C.groupChannel() and O.isActive(App.db.outing) then
+      O.leaveGroup(App.db.outing, C.outingTime())
+      App.refreshOuting("ended")
+    else App.refreshOuting() end
   elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
     if not CombatLogGetCurrentEventInfo then return end
     local values = { CombatLogGetCurrentEventInfo() }
@@ -111,7 +240,7 @@ local function handle(event, ...)
       else names[ev.sourceGUID] = { name = sourceName, clock = now } end
     end
     local result = ns.CombatLog.handle(combat, ev, now)
-    if result then App.announce(ns.Record.kill(App.db, C.who(result.who.guid, destName), C.context())) end
+    if result then credit({ who = C.who(result.who.guid, destName), ctx = C.context() }) end
     local F = ns.CombatLog.FLAGS
     local hostilePlayer = F.TYPE_PLAYER + F.CONTROL_PLAYER + F.REACTION_HOSTILE
     for _, party in ipairs({ "source", "dest" }) do
@@ -161,7 +290,7 @@ end
 frame:SetScript("OnEvent", function(_, event, ...) pcall(handle, event, ...) end)
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "COMBAT_LOG_EVENT_UNFILTERED", "PLAYER_DEAD",
   "DUEL_REQUESTED", "DUEL_FINISHED", "NAME_PLATE_UNIT_ADDED",
-  "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT" }) do
+  "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "GROUP_LEFT" }) do
   if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then
     pcall(frame.RegisterEvent, frame, event)
   elseif C.combatLogAllowed() then
@@ -200,7 +329,11 @@ SLASH_TOMEOFVENGEANCE1 = "/tov"
 SlashCmdList.TOMEOFVENGEANCE = function(message)
   pcall(function()
     local command = (message or ""):match("^%s*(.-)%s*$"):lower()
-    if command == "settings" then
+    if command == "outing start" then App.startOuting()
+    elseif command == "outing stop" then App.stopOuting()
+    elseif command == "outing" then
+      if ns.UI.OutingBoard then ns.UI.OutingBoard.toggle() end
+    elseif command == "settings" then
       if ns.UI and ns.UI.Book then ns.UI.Book.open("settings") end
     elseif command == "reset" then
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end

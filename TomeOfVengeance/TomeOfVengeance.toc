@@ -18,18 +18,21 @@ Core/Nemesis.lua
 Core/Guilds.lua
 Core/Titles.lua
 Core/Record.lua
+Core/Outing.lua
 # Compat.lua, UI files, and TomeOfVengeance.lua follow Core as implemented.
 Compat.lua
 UI/Theme.lua
 UI/Widgets.lua
 UI/Toast.lua
 UI/Book.lua
+UI/OutingBoard.lua
 UI/Pages/Races.lua
 UI/Pages/Classes.lua
 UI/Pages/Nemeses.lua
 UI/Pages/Guilds.lua
 UI/Pages/Ledger.lua
 UI/Pages/Titles.lua
+UI/Pages/Outing.lua
 UI/Pages/Settings.lua
 UI/Minimap.lua
 TomeOfVengeance.lua

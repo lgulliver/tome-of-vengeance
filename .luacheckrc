@@ -23,5 +23,8 @@ read_globals = {
   "Settings", "Minimap", "GameTooltip", "GetCursorPosition", "date",
   "UIParent", "GameFontNormal", "CreateFont", "_G",
   "QuestTitleFont", "BackdropTemplateMixin", "CLASS_ICON_TCOORDS",
+  "C_ChatInfo", "Enum", "IsInGroup", "IsInRaid", "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",
+  "GetNumGroupMembers", "UnitIsInMyGuild", "UnitIsGroupLeader", "UnitIsGroupAssistant",
+  "GetServerTime", "GetNormalizedRealmName", "SendChatMessage",
   "GetPVPSessionStats", "C_Texture", "RACE_ICON_TCOORDS",
 }

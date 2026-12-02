@@ -84,3 +84,70 @@ function Compat.playSound(key)
     if PlaySound then PlaySound(SOUNDKIT and SOUNDKIT[key] or 8959, "Master") end
   end)
 end
+
+local function home() return LE_PARTY_CATEGORY_HOME or 1 end
+
+function Compat.groupChannel()
+  if IsInRaid and IsInRaid(home()) then return "RAID" end
+  if IsInGroup and IsInGroup(home()) then return "PARTY" end
+end
+
+function Compat.normalizeName(name)
+  if type(name) ~= "string" or Compat.isSecret(name) then return end
+  if not name:find("-", 1, true) then
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName and GetRealmName() or ""
+    name = name .. "-" .. realm
+  end
+  return name:gsub("%s", "")
+end
+
+local function unitName(unit)
+  if not UnitName then return end
+  local name, realm = UnitName(unit)
+  if not name or Compat.isSecret(name) or Compat.isSecret(realm) then return end
+  return Compat.normalizeName(name .. (realm and realm ~= "" and ("-" .. realm) or ""))
+end
+
+function Compat.me() return unitName("player") end
+function Compat.outingTime() return GetServerTime and GetServerTime() or time and time() or 0 end
+
+function Compat.registerOutingPrefix()
+  if not C_ChatInfo or not C_ChatInfo.RegisterAddonMessagePrefix then return false end
+  local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, ns.Outing.PREFIX)
+  if not ok or result == false then return false end
+  local values = Enum and Enum.RegisterAddonMessagePrefixResult
+  return type(result) ~= "number" or (values and result == values.Success) or false
+end
+
+function Compat.sendOuting(text)
+  local channel = Compat.groupChannel()
+  if not channel or not text or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return false end
+  local ok, result = pcall(C_ChatInfo.SendAddonMessage, ns.Outing.PREFIX, text, channel)
+  if not ok or result == false then return false end
+  local values = Enum and Enum.SendAddonMessageResult
+  return type(result) ~= "number" or (values and result == values.Success) or false
+end
+
+function Compat.senderAuth(sender)
+  local auth = { guild = false, leader = false }
+  local channel = Compat.groupChannel()
+  sender = Compat.normalizeName(sender)
+  if not channel or not sender then return auth end
+  -- Instance rosters can shadow home raid/party unit tokens. Do not infer home
+  -- membership or assistant rank from that roster; heartbeat heals on return.
+  local shadowed = IsInGroup and IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2)
+  if shadowed and sender ~= Compat.me() then return auth end
+  local function inspect(unit)
+    if unitName(unit) ~= sender then return false end
+    auth.guild = UnitIsInMyGuild and not not UnitIsInMyGuild(unit) or false
+    auth.leader = (UnitIsGroupLeader and not not UnitIsGroupLeader(unit, home()))
+      or (not shadowed and channel == "RAID" and UnitIsGroupAssistant and not not UnitIsGroupAssistant(unit)) or false
+    return true
+  end
+  if inspect("player") then return auth end
+  local count = GetNumGroupMembers and GetNumGroupMembers(home()) or 0
+  for i = 1, channel == "RAID" and count or math.max(0, count - 1) do
+    if inspect((channel == "RAID" and "raid" or "party") .. i) then return auth end
+  end
+  return auth
+end

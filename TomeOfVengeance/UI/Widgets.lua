@@ -109,13 +109,14 @@ function W.kv(host, y, label, value, muted)
   return y - 30
 end
 
-function W.badge(parent, value)
+function W.badge(parent, value, tone)
   local badge = region(parent, "Frame")
   badge:SetSize(80, 20)
   local fill = region(badge, "Texture")
   fill:SetAllPoints()
-  fill:SetColorTexture(0.4, 0.08, 0.08, 1)
-  badge.label = text(badge, value, -3, 12, Theme.DEATH)
+  if tone then fill:SetColorTexture(tone[1] * 0.2, tone[2] * 0.2, tone[3] * 0.2, 1)
+  else fill:SetColorTexture(0.4, 0.08, 0.08, 1) end
+  badge.label = text(badge, value, -3, 12, tone or Theme.DEATH)
   badge.label:SetPoint("TOPLEFT", badge, "TOPLEFT", 4, -3)
   badge.label:SetWidth(72)
   return badge

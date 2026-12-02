@@ -30,7 +30,8 @@ Book.registerSection("settings", {
   buildIndex = function(host, db)
     W.heading(host, "Preferences", 0)
     host.controls = {}
-    for i, entry in ipairs({ { "alerts", "Nemesis alerts" }, { "sound", "Alert sounds" }, { "minimap", "Minimap button" } }) do
+    for i, entry in ipairs({ { "alerts", "Nemesis alerts" }, { "sound", "Alert sounds" }, { "minimap", "Minimap button" },
+      { "outingBoardEnabled", "Show outing board" }, { "outingSummary", "Post outing summary to guild chat" } }) do
       local key = entry[1]
       local control = Book.region(host, "CheckButton")
       control:SetSize(24, 24)
@@ -45,13 +46,17 @@ Book.registerSection("settings", {
       control:SetScript("OnClick", function(self)
         ns.App.db.settings[key] = not not self:GetChecked()
         if key == "minimap" then ns.UI.Minimap.refresh() end
+        if key == "outingBoardEnabled" then
+          ns.App.db.settings.outingBoard.shown = ns.App.db.settings.outingBoardEnabled and ns.Outing.isActive(ns.App.db.outing)
+          ns.UI.OutingBoard.refresh()
+        end
       end)
       host.controls[key] = control
     end
-    local label = Book.text(host, "Nemesis threshold: " .. db.settings.nemesisThreshold, -174)
+    local label = Book.text(host, "Nemesis threshold: " .. db.settings.nemesisThreshold, -290)
     local slider = Book.region(host, "Slider")
     slider:SetSize(host:GetWidth() - 40, 20)
-    slider:SetPoint("TOPLEFT", host, "TOPLEFT", 20, -210)
+    slider:SetPoint("TOPLEFT", host, "TOPLEFT", 20, -326)
     slider:SetOrientation("HORIZONTAL")
     slider:SetMinMaxValues(2, 10)
     slider:SetValueStep(1)
@@ -68,7 +73,7 @@ Book.registerSection("settings", {
       label:SetText("Nemesis threshold: " .. threshold)
     end)
     host.controls.threshold = slider
-    Book.text(host, "2 – 10 deaths", -240, 12, Theme.MUTED)
+    Book.text(host, "2 – 10 deaths", -356, 12, Theme.MUTED)
   end,
   buildEntry = function(host, db)
     W.heading(host, "Sounds & records", 0)
