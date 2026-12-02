@@ -98,7 +98,7 @@ local function create()
 end
 
 function Board.refresh(event)
-  local state, settings = ns.App.db.outing, ns.App.db.settings
+  local state, settings = ns.App.outingState(), ns.App.db.settings
   local frame = create()
   if event == "started" or event == "joined" then settings.outingBoard.shown = settings.outingBoardEnabled end
   if event == "resumed" and settings.outingBoard.shown == nil then settings.outingBoard.shown = settings.outingBoardEnabled end

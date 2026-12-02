@@ -1,3 +1,15 @@
+local function sealFixture(state)
+  local ns = {}
+  assert(loadfile("TomeOfVengeance/Core/Outing.lua"))("TomeOfVengeance", ns)
+  state.seq = state.seq or 0
+  return ns.Outing.save(state)
+end
+
+local function outingWire(ns, kind, id, kills, deaths, sender, seq)
+  return ns.Outing.encode({ kind = kind, id = id, startedAt = tonumber(id:match(":(%d+)$")),
+    kills = kills or 0, deaths = deaths or 0, seq = seq or 1 }, sender)
+end
+
 -- Headless smoke of the real addon UI.
 local function check(value, message) assert(value, message) end
 local function near(a, b) return math.abs(a - b) < 0.01 end
@@ -60,7 +72,7 @@ for _, retail in ipairs({ true, false }) do
   end
   Book.toggle()
 
-  ns.Outing.start(db.outing, "Hero-Home", 1000)
+  ns.Outing.start(ns.App.outingState(), "Hero-Home", 1000)
 
   local enemy = 0x540
   local function cleu(sub, source, sourceName, flags, dest, destName, destFlags)
@@ -70,7 +82,7 @@ for _, retail in ipairs({ true, false }) do
 
   cleu("PARTY_KILL", "ME", "Hero", 0x511, "E1", "Fizz-Away", enemy)
   check(db.total.kills == 1 and db.races.Gnome.unlockedAt, "kill unlocks race")
-  check(db.outing.me.kills == 1, "CLEU kill credits outing")
+  check(ns.App.outingState().me.kills == 1, "CLEU kill credits outing")
   check(ns.UI.Toast.queueLength() == 3, "toast queue holds two unlocks and a title")
   check(recorded[1].kind == "unlock" and recorded[2].kind == "unlock", "race/class unlock announcements")
   check(recorded[3].kind == "title" and recorded[3].title == "Blooded", "first kill earns Blooded")
@@ -217,7 +229,7 @@ for _, retail in ipairs({ true, false }) do
   cleu("SPELL_DAMAGE", "E1", "Fizz-Away", enemy, "ME", "Hero", 0x511)
   env.fire("PLAYER_DEAD")
   check(db.total.deaths == 1, "damage attributed")
-  check(db.outing.me.deaths == 1, "CLEU death credits outing")
+  check(ns.App.outingState().me.deaths == 1, "CLEU death credits outing")
 
   local lookup = env.GetPlayerInfoByGUID
   env.GetPlayerInfoByGUID = function() return nil end
@@ -410,7 +422,7 @@ do
   env.fire("PLAYER_LOGIN")
   local db = env.TomeOfVengeanceDB
 
-  ns.Outing.start(db.outing, "Hero-Home", 1000)
+  ns.Outing.start(ns.App.outingState(), "Hero-Home", 1000)
 
   -- Kills: an engaged hostile player who dies.
   env.fire("UNIT_DIED", "E9")
@@ -430,12 +442,12 @@ do
   env.fire("PLAYER_TARGET_CHANGED")
   env.fire("UNIT_DIED", "E1")
   check(db.total.kills == 1, "kill held until the counter ticks")
-  check(db.outing.me.kills == 1, "outing excludes unconfirmed kills")
+  check(ns.App.outingState().me.kills == 1, "outing excludes unconfirmed kills")
   sessionKills = 5
   env.fire("PLAYER_PVP_KILLS_CHANGED")
   env.fire("PLAYER_PVP_KILLS_CHANGED")
   check(db.total.kills == 2 and db.players.E1.kills == 2, "counter tick confirms one kill")
-  check(db.outing.me.kills == 2, "honour-confirmed kill credits outing once")
+  check(ns.App.outingState().me.kills == 2, "honour-confirmed kill credits outing once")
   env.fire("PLAYER_TARGET_CHANGED")
   env.fire("UNIT_DIED", "E1")
   env.fire("PLAYER_PVP_KILLS_CHANGED")
@@ -451,7 +463,7 @@ do
   end }
   env.fire("PLAYER_DEAD")
   check(recapId == 18 and db.total.deaths == 1 and db.players.E1.deaths == 1, "recap death recorded")
-  check(db.outing.me.deaths == 1, "recap death credits outing")
+  check(ns.App.outingState().me.deaths == 1, "recap death credits outing")
   env.C_DeathRecap.GetRecapEvents = function() return {} end
   env.fire("PLAYER_DEAD")
   check(db.total.deaths == 1, "empty recap records nothing")
@@ -491,24 +503,29 @@ do
   env.fire("GROUP_ROSTER_UPDATE")
   env.SlashCmdList.TOMEOFVENGEANCE("outing start")
   check(env.prefix == "TOVOUT", "outing prefix registered")
-  check(env.sent[1] and env.sent[1].text == "S|1|Hero-Home:1000|1000" and env.sent[1].channel == "RAID", "leader starts raid outing")
-  local id = db.outing.id
+  check(env.sent[1] and ns.Outing.decode(env.sent[1].text, "Hero-Home").kind == "S" and env.sent[1].channel == "RAID", "leader starts raid outing")
+  local id = ns.App.outingState().id
+  env.fire("CHAT_MSG_ADDON", "TOVOUT", "T|1|" .. id .. "|1000|999|0", "RAID", "Bob-Home")
+  check(ns.App.outingState().members["Bob-Home"] == nil, "/run-style unsigned forged T ignored")
+  env.TomeOfVengeanceDB.outing.me.kills = 999
+  env.TomeOfVengeanceDB.outing = { me = { kills = 888, deaths = 888 } }
+  check(ns.App.outingState().me.kills == 0, "global DB edits cannot change live outing score")
   env.cleu = { 100, "PARTY_KILL", false, "ME", "Hero", 0x511, 0, "E1", "Fizz", 0x540, 0 }
   env.fire("COMBAT_LOG_EVENT_UNFILTERED")
   env.elapse(2)
-  check(env.sent[#env.sent].text == "T|1|Hero-Home:1000|1000|1|0", "recorded kill syncs within throttle")
+  check(ns.Outing.decode(env.sent[#env.sent].text, "Hero-Home").kills == 1, "recorded kill syncs within throttle")
   local count = #env.sent
   env.fire("COMBAT_LOG_EVENT_UNFILTERED")
   env.elapse(1)
   check(#env.sent == count, "changed tally throttled")
   env.elapse(1)
-  check(env.sent[#env.sent].text == "T|1|Hero-Home:1000|1000|2|0", "pending tally sends after throttle")
-  env.fire("CHAT_MSG_ADDON", "TOVOUT", "T|1|" .. id .. "|1000|4|1", "RAID", "Bob-Home")
-  check(db.outing.members["Bob-Home"].kills == 4, "guild tally joins board")
+  check(ns.Outing.decode(env.sent[#env.sent].text, "Hero-Home").kills == 2, "pending tally sends after throttle")
+  env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "T", id, 3, 1, "Bob-Home"), "RAID", "Bob-Home")
+  check(ns.App.outingState().members["Bob-Home"].kills == 3, "guild tally joins board")
   env.fire("CHAT_MSG_ADDON", "TOVOUT", "S|1|Pug-Home:2000|2000", "RAID", "Pug-Home")
   env.fire("CHAT_MSG_ADDON", "TOVOUT", "T|1|Pug-Home:2000|2000|90|0", "RAID", "Pug-Home")
   env.fire("CHAT_MSG_ADDON", "TOVOUT", "E|1|" .. id, "GUILD", "Hero-Home")
-  check(db.outing.id == id and ns.Outing.isActive(db.outing), "pugs and wrong channels ignored")
+  check(ns.App.outingState().id == id and ns.Outing.isActive(ns.App.outingState()), "pugs and wrong channels ignored")
   env.elapse(30)
   for _, failure in ipairs({ "error", "false", "enum" }) do
     env.sendFailure = failure
@@ -524,18 +541,18 @@ do
   env.instance = true
   check(not ns.Compat.senderAuth("Bob-Home").guild, "shadowed instance roster cannot authorize home sender")
   env.fire("GROUP_LEFT", 2)
-  check(ns.Outing.isActive(db.outing), "instance group departure preserves home outing")
+  check(ns.Outing.isActive(ns.App.outingState()), "instance group departure preserves home outing")
   env.homeGroup, env.homeRaid = false, false
   env.fire("GROUP_LEFT", 1)
-  check(not ns.Outing.isActive(db.outing), "leaving home group ends locally")
-  local finalKills = db.outing.me.kills
+  check(not ns.Outing.isActive(ns.App.outingState()), "leaving home group ends locally")
+  local finalKills = ns.App.outingState().me.kills
   env.fire("COMBAT_LOG_EVENT_UNFILTERED")
-  check(db.outing.me.kills == finalKills and db.total.kills == 3, "personal tracking continues outside outing")
+  check(ns.App.outingState().me.kills == finalKills and db.total.kills == 3, "personal tracking continues outside outing")
   env.homeGroup, env.instance = true, false
   env.roster = { { name = "Bob", guild = true, leader = true } }
   env.fire("GROUP_ROSTER_UPDATE")
-  env.fire("CHAT_MSG_ADDON", "TOVOUT", "T|1|" .. id .. "|1000|5|1", "PARTY", "Bob")
-  check(ns.Outing.isActive(db.outing) and db.outing.me.kills == 2, "same-id rejoin keeps tally; short sender normalized")
+  env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "T", id, 5, 1, "Bob-Home", 2), "PARTY", "Bob")
+  check(ns.Outing.isActive(ns.App.outingState()) and ns.App.outingState().me.kills == 2, "same-id rejoin keeps tally; short sender normalized")
   check(ns.Compat.groupChannel() == "PARTY", "party uses home PARTY")
   env.C_ChatInfo = nil
   check(not ns.Compat.sendOuting("test") and not ns.Compat.registerOutingPrefix(), "missing comms API guarded")
@@ -580,10 +597,11 @@ do
   local board = ns.UI.OutingBoard.frame
   check(board:IsShown() and db.settings.outingBoard.shown, "board auto-shows on start")
   check(book.rightPage.badge.label:GetText() == "LIVE", "live badge")
-  local id = db.outing.id
+  local id = ns.App.outingState().id
+  env.elapse(20)
   for i = 1, 7 do
     env.roster[#env.roster + 1] = { name = "Member" .. i, guild = true }
-    env.fire("CHAT_MSG_ADDON", "TOVOUT", "T|1|" .. id .. "|1000|" .. (10 - i) .. "|1", "RAID", "Member" .. i .. "-Home")
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "T", id, 10 - i, 1, "Member" .. i .. "-Home"), "RAID", "Member" .. i .. "-Home")
   end
   check(book.rightPage.tiles[1].value:GetText() == "42", "guild kill tile")
   check(book.rightPage.tiles[2].value:GetText() == "7", "guild death tile")
@@ -606,7 +624,7 @@ do
   env.leader = true
   env.fire("GROUP_ROSTER_UPDATE")
   board.stop:Click()
-  check(not ns.Outing.isActive(db.outing) and board.final:IsShown() and not board.stop:IsShown(), "stop switches floating board to final card")
+  check(not ns.Outing.isActive(ns.App.outingState()) and board.final:IsShown() and not board.stop:IsShown(), "stop switches floating board to final card")
   check(book.rightPage.badge.label:GetText() == "FINAL" and #book.rightPage.rows == 8, "last result kept in Tome")
   check(#env.chat == 0, "summary default sends nothing")
   env.elapse(1)
@@ -620,8 +638,8 @@ do
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
   check(board:IsShown(), "manual toggle works when automatic board display disabled")
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
-  local start = db.outing.startedAt
-  env.fire("CHAT_MSG_ADDON", "TOVOUT", "T|1|" .. db.outing.id .. "|" .. start .. "|14|2", "RAID", "Member1-Home")
+  env.elapse(26)
+  env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "T", ns.App.outingState().id, 14, 2, "Member1-Home"), "RAID", "Member1-Home")
   env.SlashCmdList.TOMEOFVENGEANCE("outing stop")
   env.SlashCmdList.TOMEOFVENGEANCE("outing stop")
   check(#env.chat == 1 and env.chat[1].channel == "GUILD", "opt-in local Stop sends summary exactly once")
@@ -630,7 +648,7 @@ do
   book.leftPage.controls.outingBoardEnabled:Click()
   env.SlashCmdList.TOMEOFVENGEANCE("outing start")
   check(board:IsShown(), "new outing auto-shows after previous close")
-  env.fire("CHAT_MSG_ADDON", "TOVOUT", "E|1|" .. db.outing.id, "RAID", "Bob-Home")
+  env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "E", ns.App.outingState().id, 0, 0, "Bob-Home", 3), "RAID", "Bob-Home")
   check(#env.chat == 1, "remote Stop sends no duplicate summary")
   print("PASS smoke Outing UI")
 end
@@ -642,16 +660,17 @@ do
   env.TomeOfVengeanceDB = { outing = { id = "Hero-Home:900", startedAt = 900, starter = "Hero-Home",
     lastOther = 990, me = { kills = 7, deaths = 2 }, members = {} }, settings = {
       outingBoard = { point = "CENTER", relativePoint = "CENTER", x = 80, y = -40, shown = false } } }
+  env.TomeOfVengeanceDB.outing = sealFixture(env.TomeOfVengeanceDB.outing)
   local ns = loadAddon(env)
-  check(ns.Outing.isActive(ns.App.db.outing), "reload restores active outing")
-  check(env.sent[1].text == "T|1|Hero-Home:900|900|7|2", "reload broadcasts saved tally")
+  check(ns.Outing.isActive(ns.App.outingState()), "reload restores active outing")
+  check(ns.Outing.decode(env.sent[1].text, "Hero-Home").kills == 7, "reload broadcasts saved tally")
   local board = ns.UI.OutingBoard.frame
   check(not board:IsShown(), "reload respects closed board")
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
   local _, _, _, x, y = board:GetPoint()
   check(x == 80 and y == -40 and board:IsShown(), "reload restores board position")
   env.elapse(30)
-  check(env.sent[#env.sent].text == "T|1|Hero-Home:900|900|7|2", "reload resumes heartbeat")
+  check(ns.Outing.decode(env.sent[#env.sent].text, "Hero-Home").kills == 7, "reload resumes heartbeat")
   print("PASS smoke Outing reload")
 end
 
@@ -661,7 +680,7 @@ do
   env.roster = { { name = "Hero", guild = true, leader = true } }
   local ns = loadAddon(env)
   env.SlashCmdList.TOMEOFVENGEANCE("outing start")
-  local state = ns.App.db.outing
+  local state = ns.App.outingState()
   ns.Outing.credit(state, "kills")
   env.sendFailure = "error"
   ns.App.stopOuting()
@@ -669,15 +688,15 @@ do
   env.sendFailure = nil
   env.elapse(30)
   local sent = env.sent[#env.sent]
-  check(sent and sent.text == "E|1|Hero-Home:1000", "transport-rejected STOP retries after return")
-  check(env.sent[#env.sent - 1].text == "T|1|Hero-Home:1000|1000|1|0", "recovered STOP flushes retained final score first")
+  check(sent and ns.Outing.decode(sent.text, "Hero-Home").kind == "E", "transport-rejected STOP retries after return")
+  check(ns.Outing.decode(env.sent[#env.sent - 1].text, "Hero-Home").kills == 1, "recovered STOP flushes retained final score first")
   local count = #env.sent
   env.elapse(30)
   check(#env.sent == count, "successful STOP retry clears pending send")
   env.SlashCmdList.TOMEOFVENGEANCE("outing start")
   ns.Outing.credit(state, "kills")
   ns.App.stopOuting()
-  check(env.sent[#env.sent - 1].text:match("^T|1|.-|1|0$"), "Stop flushes final tally before E")
+  check(ns.Outing.decode(env.sent[#env.sent - 1].text, "Hero-Home").kills == 1, "Stop flushes final tally before E")
   check(env.sent[#env.sent].text:sub(1, 2) == "E|", "final tally precedes STOP")
   print("PASS smoke Outing final sync")
 end
@@ -707,7 +726,7 @@ do
   env.TomeOfVengeanceDB = { outing = { id = "Hero-Home:900", startedAt = 900, starter = "Hero-Home",
     meName = "Hero-Home", lastOther = 990, me = { kills = 7, deaths = 2 }, members = {} } }
   local ns = loadAddon(env)
-  check(#env.sent == 0 and not ns.Outing.isActive(ns.App.db.outing), "alt never broadcasts main's tally")
+  check(#env.sent == 0 and not ns.Outing.isActive(ns.App.outingState()), "alt never broadcasts main's tally")
   check(ns.App.db.outingByCharacter["Hero-Home"].me.kills == 7, "main outing archived intact")
   env.homeGroup, env.homeRaid = false, false
   env.fire("GROUP_ROSTER_UPDATE")
@@ -715,4 +734,22 @@ do
   print("PASS smoke Outing character isolation")
 end
 
-print("9 smoke profiles passed, 0 failed")
+do
+  local env = dofile("tests/wow_stub.lua")
+  local saved = sealFixture({ id = "Hero-Home:900", startedAt = 900,
+    meName = "Hero-Home", me = { kills = 7, deaths = 2 }, members = {}, lastOther = 990 })
+  saved.me.kills = 999
+  env.TomeOfVengeanceDB = { outing = saved }
+  local ns = loadAddon(env)
+  check(ns.App.outingState().me.kills == 0 and ns.App.outingState().me.deaths == 0, "load resets tampered seal")
+  local count = 0
+  for _, text in ipairs(env.messages) do
+    if text == "Tome of Vengeance: outing tally failed its integrity check and was reset." then count = count + 1 end
+  end
+  env.fire("ADDON_LOADED", "TomeOfVengeance")
+  check(count == 1 and #env.messages == 1, "integrity warning prints exactly once")
+  check(env.Outing == nil and env.TomeOfVengeanceOuting == nil and env.App == nil, "outing internals remain private")
+  print("PASS smoke Outing integrity")
+end
+
+print("10 smoke profiles passed, 0 failed")

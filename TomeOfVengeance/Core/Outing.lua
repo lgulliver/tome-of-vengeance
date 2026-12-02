@@ -12,35 +12,87 @@ local function identity(id)
   if starter and integer(tonumber(stamp)) then return starter, tonumber(stamp) end
 end
 
+-- Key and hash never leave this closure. Shift/add keeps FNV multiplication
+-- exact in Lua's doubles (a direct 32-bit multiply would lose low bits).
+local KEY = "ToV.outing.v1:9d2f6b74c813a5e0"
+local bxor, lshift, tobit = bit.bxor, bit.lshift, bit.tobit
+local function hash(...)
+  local text = KEY .. "|" .. table.concat({ ... }, "|")
+  local h = tobit(2166136261)
+  for i = 1, #text do
+    h = bxor(h, text:byte(i))
+    h = tobit(h + lshift(h, 1) + lshift(h, 4) + lshift(h, 7) + lshift(h, 8) + lshift(h, 24))
+  end
+  return string.format("%08x", h < 0 and h + 4294967296 or h)
+end
+
+local function normalized(sender)
+  if type(sender) == "string" then return (sender:gsub("%s", "")) end
+end
+
 local function valid(msg)
   if type(msg) ~= "table" then return false end
   local starter, stamp = identity(msg.id)
-  if not starter then return false end
-  if msg.kind == "E" then return true end
-  if msg.kind ~= "S" and msg.kind ~= "T" then return false end
-  if not integer(msg.startedAt) or msg.startedAt ~= stamp then return false end
-  return msg.kind == "S" or (integer(msg.kills) and integer(msg.deaths))
+  return starter ~= nil and (msg.kind == "S" or msg.kind == "E" or msg.kind == "T")
+    and integer(msg.startedAt) and msg.startedAt == stamp
+    and integer(msg.kills) and integer(msg.deaths) and integer(msg.seq)
 end
 
-function O.encode(msg)
-  if not valid(msg) then return end
-  local text = msg.kind .. "|1|" .. msg.id
-  if msg.kind ~= "E" then text = text .. "|" .. string.format("%.0f", msg.startedAt) end
-  if msg.kind == "T" then text = text .. "|" .. string.format("%.0f|%.0f", msg.kills, msg.deaths) end
+local function signature(msg, sender)
+  return hash(normalized(sender), msg.kind, msg.id, string.format("%.0f", msg.startedAt),
+    string.format("%.0f", msg.kills), string.format("%.0f", msg.deaths), string.format("%.0f", msg.seq))
+end
+
+function O.encode(msg, sender)
+  if not valid(msg) or not normalized(sender) then return end
+  local text = string.format("%s|1|%s|%.0f|%.0f|%.0f|%.0f|%s", msg.kind, msg.id,
+    msg.startedAt, msg.kills, msg.deaths, msg.seq, signature(msg, sender))
   if #text <= 255 then return text end
 end
 
-function O.decode(text)
-  if type(text) ~= "string" or #text > 255 then return end
+function O.decode(text, sender)
+  if type(text) ~= "string" or #text > 255 or not normalized(sender) then return end
   local fields = {}
   for value in (text .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = value end
-  local kind = fields[1]
-  local count = kind == "E" and 3 or kind == "S" and 4 or kind == "T" and 6
-  if not count or #fields ~= count or fields[2] ~= "1" then return end
-  for i = 4, count do if not fields[i]:match("^%d+$") then return end end
-  local msg = { kind = kind, id = fields[3], startedAt = tonumber(fields[4]),
-    kills = tonumber(fields[5]), deaths = tonumber(fields[6]) }
-  if valid(msg) then return msg end
+  if #fields ~= 8 or fields[2] ~= "1" then return end
+  for i = 4, 7 do if not fields[i]:match("^%d+$") then return end end
+  local msg = { kind = fields[1], id = fields[3], startedAt = tonumber(fields[4]),
+    kills = tonumber(fields[5]), deaths = tonumber(fields[6]), seq = tonumber(fields[7]), sig = fields[8] }
+  if valid(msg) and msg.sig == signature(msg, sender) then return msg end
+end
+
+local function copy(value)
+  if type(value) ~= "table" then return value end
+  local result = {}
+  for k, v in pairs(value) do result[k] = copy(v) end
+  return result
+end
+
+local function seal(state)
+  if not state.id or not integer(state.startedAt) or type(state.me) ~= "table"
+    or not integer(state.me.kills) or not integer(state.me.deaths) or not integer(state.seq) then return end
+  return hash("save", state.id, string.format("%.0f", state.startedAt),
+    string.format("%.0f", state.me.kills), string.format("%.0f", state.me.deaths), string.format("%.0f", state.seq))
+end
+
+function O.save(state)
+  local saved = copy(state)
+  saved.seal = seal(state)
+  return saved
+end
+
+function O.restore(saved)
+  local state = copy(saved)
+  local reset = state.id ~= nil and (not seal(state) or state.seal ~= seal(state))
+  if reset then state.me, state.seq = { kills = 0, deaths = 0 }, 0 end
+  return state, reset
+end
+
+-- Sequence counts every outbound message, including START heartbeats and STOP.
+function O.message(state, kind)
+  state.seq = (state.seq or 0) + 1
+  return { kind = kind, id = state.id, startedAt = state.startedAt,
+    kills = state.me.kills, deaths = state.me.deaths, seq = state.seq }
 end
 
 function O.isActive(state) return state.id ~= nil and state.endedAt == nil end
@@ -48,7 +100,7 @@ function O.isActive(state) return state.id ~= nil and state.endedAt == nil end
 local function begin(state, id, at, now)
   state.id, state.startedAt, state.starter = id, at, identity(id)
   state.endedAt, state.lastOther = nil, now
-  state.me, state.members = { kills = 0, deaths = 0 }, {}
+  state.me, state.members, state.sequences, state.seq = { kills = 0, deaths = 0 }, {}, {}, 0
 end
 
 function O.start(state, me, now)
@@ -56,7 +108,7 @@ function O.start(state, me, now)
   if state.id and now <= state.startedAt then return end
   begin(state, id, now, now)
   state.meName = me
-  return { kind = "S", id = id, startedAt = now }
+  return O.message(state, "S")
 end
 
 local function finish(state, now)
@@ -69,11 +121,22 @@ end
 function O.stop(state, now)
   if not O.isActive(state) then return end
   finish(state, now)
-  return { kind = "E", id = state.id }
+  return O.message(state, "E")
 end
 
 function O.receive(state, msg, sender, auth, now)
-  if not auth or not auth.guild or not valid(msg) or sender == state.meName then return end
+  sender = normalized(sender)
+  if not auth or not auth.guild or not valid(msg) or not sender or sender == state.meName
+    or msg.sig ~= signature(msg, sender) then return end
+  local previous = state.id == msg.id and state.members and state.members[sender]
+  local sequence = state.id == msg.id and state.sequences and state.sequences[sender]
+  if sequence and msg.seq < sequence then return end
+  if msg.kind == "T" then
+    local last = previous and previous.last or msg.startedAt
+    local kills = previous and previous.kills or 0
+    if previous and (msg.kills < kills or msg.deaths < previous.deaths or msg.seq < previous.seq) then return end
+    if msg.kills - kills > math.max(0, now - last) / 2 + 1 then return end
+  end
   if (msg.kind == "S" or msg.kind == "E") and not auth.leader then return end
   if msg.kind == "E" then
     -- A delayed STOP still tombstones its id without ending a different outing.
@@ -97,11 +160,11 @@ function O.receive(state, msg, sender, auth, now)
     state.endedAt = nil
     event = "joined"
   end
+  state.sequences = state.sequences or {}
+  state.sequences[sender] = msg.seq
   state.lastOther = now
   if msg.kind == "T" then
-    local previous = state.members[sender]
-    state.members[sender] = { kills = math.max(msg.kills, previous and previous.kills or 0),
-      deaths = math.max(msg.deaths, previous and previous.deaths or 0), last = now }
+    state.members[sender] = { kills = msg.kills, deaths = msg.deaths, seq = msg.seq, last = now }
   end
   return event or "updated"
 end

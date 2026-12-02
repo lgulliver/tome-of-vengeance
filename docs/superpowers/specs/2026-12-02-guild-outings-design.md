@@ -19,7 +19,7 @@ For fun. When the guild heads out for world PvP together in one raid group, ever
 
 - All-time guild standings, outing history beyond the last one (later).
 - Live per-kill feed / "who killed whom" (later; approach 3 below).
-- Anti-cheat or verification of reported tallies. Self-reported is fine.
+- Tamper-proof anti-cheat against modified addon files. Local private state, keyed signatures and saved seals deter in-game tally edits; clients still run on players' own PCs.
 - Tracking guildies who don't run the addon.
 
 ## Anti-goals
@@ -51,10 +51,15 @@ For fun. When the guild heads out for world PvP together in one raid group, ever
 ## Protocol
 
 - Prefix: `TOVOUT` (≤16 chars), registered via `C_ChatInfo.RegisterAddonMessagePrefix`. Sent via `C_ChatInfo.SendAddonMessage`.
-- Plain `|`-delimited text, version field first, ≤255 bytes:
-  - `S|1|<outingId>|<startedAt>` — start.
-  - `E|1|<outingId>` — stop.
-  - `T|1|<outingId>|<startedAt>|<kills>|<deaths>` — tally.
+- Plain `|`-delimited text, ≤255 bytes, unreleased VERSION remains 1:
+  - `S|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<signature>` — start.
+  - `E|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<signature>` — stop.
+  - `T|1|<outingId>|<startedAt>|<kills>|<deaths>|<seq>|<signature>` — tally.
+- Signature: eight lowercase hex digits of 32-bit FNV-1a over `key|sender|kind|id|startedAt|kills|deaths|seq`. Numbers use unsigned decimal integers. Constant key and hash stay module-private; hash uses `bit` shift/add operations for exact 32-bit multiplication. This is a keyed integrity check, not cryptographic authentication against a modified client.
+- Sender is the actual `CHAT_MSG_ADDON` sender, normalized to `Name-Realm`: append local normalized realm when absent, remove whitespace. Sender is not taken from message content. Missing or invalid signatures are dropped before state changes for all three kinds.
+- Each sender increments its own sequence on every outbound S/E/T within an outing. Resends of queued final messages retain their original signed payloads. Lower sequences are dropped; TALLY kills and deaths cannot decrease. Rejected messages change neither counters nor last-accepted time.
+- TALLY kill increase may be at most `(seconds since previous accepted tally) / 2 + 1`; excess is dropped, never clamped. First tally uses zero kills at `startedAt` as baseline, allowing late joiners while rejecting immediate 999 jumps.
+- Runtime outing state is private and detached from SavedVariables; UI reads private state. Each saved snapshot includes `seal = hash(key|save|id|startedAt|me.kills|me.deaths|seq)`. On ADDON_LOADED, a missing/bad seal resets own kills/deaths and sequence to zero and prints once: `Tome of Vengeance: outing tally failed its integrity check and was reset.` Older unsealed outings follow this same rule. Personal kill/death records are unaffected.
 - `outingId` = starter's `Name-Realm` + `:` + `startedAt`. `startedAt` = `GetServerTime()` at start.
 - Every TALLY carries `outingId` + `startedAt`, so any client can join from a TALLY alone. Authority to *start* applies to S only; a client may join via T without having seen S (the outing was already legitimately running).
 - Unknown version → ignore message. Malformed → ignore.

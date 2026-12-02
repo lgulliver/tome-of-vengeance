@@ -10,10 +10,10 @@ function Page.refresh() Book.refresh("outing") end
 Book.registerSection("outing", {
   label = "outing", order = 5.5,
   buildIndex = function(host, db)
-    local state, active = db.outing, O.isActive(db.outing)
+    local state, active = ns.App.outingState(), O.isActive(ns.App.outingState())
     W.heading(host, "Guild outing", 0)
     host.action = Board.button(host, active and "Stop Outing" or "Start Outing", -40, function()
-      if O.isActive(ns.App.db.outing) then ns.App.stopOuting() else ns.App.startOuting() end
+      if O.isActive(ns.App.outingState()) then ns.App.stopOuting() else ns.App.startOuting() end
     end)
     Board.enabled(host.action, ns.App.canManageOuting())
     Book.text(host, "Only the group leader or a raid assistant can start or stop.", -82, 13, Theme.MUTED)
@@ -25,7 +25,7 @@ Book.registerSection("outing", {
     Board.button(host, "Toggle floating board", -300, function() Board.toggle() end)
   end,
   buildEntry = function(host, db)
-    local state = db.outing
+    local state = ns.App.outingState()
     W.heading(host, "Guild outing", 0)
     host.rows, host.badge, host.prompt = {}, nil, nil
     if not state.id then

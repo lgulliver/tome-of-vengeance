@@ -119,6 +119,15 @@ function Compat.registerOutingPrefix()
   return type(result) ~= "number" or (values and result == values.Success) or false
 end
 
+-- Bind signatures to the normalized wire identity, including short local senders.
+function Compat.encodeOuting(msg)
+  return ns.Outing.encode(msg, Compat.me())
+end
+
+function Compat.decodeOuting(text, sender)
+  return ns.Outing.decode(text, Compat.normalizeName(sender))
+end
+
 function Compat.sendOuting(text)
   local channel = Compat.groupChannel()
   if not channel or not text or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return false end

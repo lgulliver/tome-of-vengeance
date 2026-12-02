@@ -74,6 +74,7 @@ Classic and Forever show races from opposing factions the account has played, pl
 
 ## Limitations
 
+- Outing scores cannot be changed through in-game macros, unsigned messages or edits to `TomeOfVengeanceDB`. The addon runs on players' own PCs, so determined editing of addon files outside the game cannot be fully prevented.
 - Retail arena and rated-battleground tracking is best-effort. Restricted or secret combat-log events are skipped.
 - Titles are addon-only; they do not grant Blizzard character titles. Title text is English in v1.
 - Death attribution uses the last qualifying attacker, not a replay of the fight.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hardened guild outings with sender-bound message signatures, monotonic and rate-limited tallies, private live state and sealed saved scores.
+
 - Added guild outings: home-party/raid tally sync, live Tome leaderboard, movable floating board, saved final result and optional guild-chat summary.
 
 - Redesigned the Tome with Blizzard-style panels, a section sidebar, icons and stat tiles

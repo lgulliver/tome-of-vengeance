@@ -20,8 +20,12 @@ end
 
 local O = ns.Outing
 local outingTicker, lastTally, lastPayload, sendingId
+local outing = {}
+function App.outingState() return outing end
+local function saveOuting() App.db.outing = O.save(outing) end
 
 function App.refreshOuting(event)
+  saveOuting()
   if ns.UI.OutingBoard then ns.UI.OutingBoard.refresh(event) end
   if ns.UI.OutingPage then ns.UI.OutingPage.refresh() end
   if event == "started" or event == "joined" then
@@ -35,23 +39,23 @@ function App.canManageOuting()
   return auth.guild and auth.leader
 end
 
-local function send(msg) return C.sendOuting(O.encode(msg)) end
+local function send(msg) return C.sendOuting(C.encodeOuting(msg)) end
 
 local function tally(now)
-  local state = App.db.outing
-  local msg = { kind = "T", id = state.id, startedAt = state.startedAt,
-    kills = state.me.kills, deaths = state.me.deaths }
-  local payload = O.encode(msg)
+  local state = outing
+  local msg = O.message(state, "T")
+  local payload = C.encodeOuting(msg)
   -- Failed attempts are throttled too; heartbeat sends the full tally again.
   C.sendOuting(payload)
-  lastTally, lastPayload, sendingId = now, payload, state.id
+  lastTally, lastPayload, sendingId = now, state.me.kills .. ":" .. state.me.deaths, state.id
   state.lastMe = now
+  saveOuting()
 end
 
 function App.startOuting()
   if not C.groupChannel() then print("Tome of Vengeance: Join a home party or raid to start an outing."); return end
   if not App.canManageOuting() then print("Tome of Vengeance: Only the group leader or a raid assistant can start the outing."); return end
-  local state, now = App.db.outing, C.outingTime()
+  local state, now = outing, C.outingTime()
   if O.isActive(state) then return end
   local msg = O.start(state, C.me(), now)
   if not msg then return end
@@ -61,7 +65,7 @@ function App.startOuting()
 end
 
 local function retryStops(now)
-  local state = App.db.outing
+  local state = outing
   if not C.groupChannel() then state.pendingStops = nil; return end
   for id, pending in pairs(state.pendingStops or {}) do
     if now - pending.attemptedAt >= O.HEARTBEAT then
@@ -73,12 +77,11 @@ end
 
 function App.stopOuting()
   if not App.canManageOuting() then return end
-  local state, now = App.db.outing, C.outingTime()
+  local state, now = outing, C.outingTime()
   if not O.isActive(state) then return end
-  local payload = O.encode({ kind = "T", id = state.id, startedAt = state.startedAt,
-    kills = state.me.kills, deaths = state.me.deaths })
+  local payload = C.encodeOuting(O.message(state, "T"))
   local msg = O.stop(state, now)
-  local stopPayload = O.encode(msg)
+  local stopPayload = C.encodeOuting(msg)
   -- Flush the final score before STOP, including after a blocked send recovers.
   if not (C.sendOuting(payload) and C.sendOuting(stopPayload)) then
     state.pendingStops = state.pendingStops or {}
@@ -93,7 +96,7 @@ end
 
 local function outingTick()
   if not App.db then return end
-  local state, now = App.db.outing, C.outingTime()
+  local state, now = outing, C.outingTime()
   retryStops(now)
   if O.isActive(state) then
     if not C.groupChannel() then
@@ -102,12 +105,11 @@ local function outingTick()
       return
     end
     if O.tick(state, now) then App.refreshOuting("ended"); return end
-    local payload = O.encode({ kind = "T", id = state.id, startedAt = state.startedAt,
-      kills = state.me.kills, deaths = state.me.deaths })
+    local payload = state.me.kills .. ":" .. state.me.deaths
     local heartbeat = not lastTally or now - lastTally >= O.HEARTBEAT
     if sendingId ~= state.id or heartbeat or (payload ~= lastPayload and now - lastTally >= O.THROTTLE) then
       if heartbeat and state.starter == C.me() and now - state.startedAt < O.RESEND_START then
-        send({ kind = "S", id = state.id, startedAt = state.startedAt })
+        send(O.message(state, "S"))
       end
       tally(now)
     end
@@ -151,7 +153,8 @@ end
 local function recordDeath(result, ctx)
   local entry = names[result.who.guid]
   App.announce(ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx))
-  ns.Outing.credit(App.db.outing, "deaths")
+  ns.Outing.credit(outing, "deaths")
+  saveOuting()
 end
 
 -- The recap can fill in a moment after death.
@@ -164,7 +167,8 @@ end
 
 local function credit(held)
   App.announce(ns.Record.kill(App.db, held.who, held.ctx))
-  ns.Outing.credit(App.db.outing, "kills")
+  ns.Outing.credit(outing, "kills")
+  saveOuting()
 end
 
 local function handle(event, ...)
@@ -177,7 +181,11 @@ local function handle(event, ...)
     if ns.UI and ns.UI.Minimap then ns.UI.Minimap.create() end
     if ns.UI and ns.UI.Settings then ns.UI.Settings.create() end
     C.registerOutingPrefix()
-    ns.Store.outingFor(App.db, C.me())
+    local saved = ns.Store.outingFor(App.db, C.me())
+    local reset
+    outing, reset = O.restore(saved)
+    if reset then print("Tome of Vengeance: outing tally failed its integrity check and was reset.") end
+    saveOuting()
     return
   end
   if not App.db then return end
@@ -185,12 +193,12 @@ local function handle(event, ...)
     if not outingTicker and C_Timer and C_Timer.NewTicker then
       outingTicker = C_Timer.NewTicker(1, function() pcall(outingTick) end)
     end
-    local state = App.db.outing
+    local state = outing
     if O.isActive(state) then
       if C.groupChannel() then
         if O.tick(state, C.outingTime()) then App.refreshOuting("ended")
         else tally(C.outingTime()); App.refreshOuting("resumed") end
-      else O.leaveGroup(state, C.outingTime()) end
+      else O.leaveGroup(state, C.outingTime()); saveOuting() end
     end
     combat.playerGUID = C.playerGUID()
     honorKills = C.honorableKills()
@@ -202,16 +210,16 @@ local function handle(event, ...)
     if prefix ~= O.PREFIX or channel ~= C.groupChannel() or not C.groupChannel() then return end
     sender = C.normalizeName(sender)
     if sender == C.me() then return end
-    local msg = O.decode(text)
+    local msg = C.decodeOuting(text, sender)
     if not msg then return end
-    local state = App.db.outing
+    local state = outing
     state.meName = C.me()
     local change = O.receive(state, msg, sender, C.senderAuth(sender), C.outingTime())
     if change then App.refreshOuting(change) end
   elseif event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
-    if not C.groupChannel() then App.db.outing.pendingStops = nil end
-    if not C.groupChannel() and O.isActive(App.db.outing) then
-      O.leaveGroup(App.db.outing, C.outingTime())
+    if not C.groupChannel() then outing.pendingStops = nil end
+    if not C.groupChannel() and O.isActive(outing) then
+      O.leaveGroup(outing, C.outingTime())
       App.refreshOuting("ended")
     else App.refreshOuting() end
   elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
