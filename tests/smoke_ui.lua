@@ -582,6 +582,7 @@ do
   local book = env.TomeOfVengeanceBook
   check(book.section == "outing", "outing section registered")
   check(book.rightPage.prompt:GetText() == "No outing yet. Gather your guild and press Start.", "empty outing prompt")
+  check(book.leftPage.action._template == "UIPanelButtonTemplate", "outing action uses Blizzard red button")
   check(not book.leftPage.action:IsEnabled(), "ungrouped Start disabled")
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
   local emptyBoard = ns.UI.OutingBoard.frame

@@ -23,19 +23,22 @@ function Board.summary(state)
 end
 
 function Board.button(host, label, y, click)
-  local button = Book.region(host, "Button")
+  -- Blizzard's red panel button; the gold label sits over its empty text slot.
+  local button = Book.region(host, "Button", "UIPanelButtonTemplate")
   button:SetSize(host:GetWidth() - 24, 28)
   button:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
-  button.fill = W.inset(button)
-  Book.highlight(button)
-  button.label = Book.text(button, label, -5, 13, Theme.HEADING)
+  button.label = Book.text(button, label, -7, 13, Theme.HEADING)
+  button.label:SetPoint("TOPLEFT", button, "TOPLEFT", 0, -7)
+  button.label:SetWidth(button:GetWidth())
+  button.label:SetJustifyH("CENTER")
   button:SetScript("OnClick", click)
   return button
 end
 
 function Board.enabled(button, enabled)
   button:SetEnabled(enabled)
-  button:SetAlpha(enabled and 1 or 0.45)
+  -- The template greys its own art; dim the overlaid label to match.
+  button.label:SetTextColor(unpack(enabled and Theme.HEADING or Theme.MUTED))
 end
 
 function Board.own(row, mine)
@@ -67,17 +70,12 @@ local function create()
   end)
   Book.text(frame, "Guild Outing", -12, 16, Theme.HEADING):SetWidth(230)
   frame.duration = Book.text(frame, "", -36, 12, Theme.MUTED)
-  frame.close = Board.button(frame, "×", -8, function()
+  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+  frame.close:SetScript("OnClick", function()
     ns.App.db.settings.outingBoard.shown = false
     frame:Hide()
   end)
-  frame.close:ClearAllPoints()
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
-  frame.close:SetSize(24, 24)
-  frame.close.label:ClearAllPoints()
-  frame.close.label:SetPoint("CENTER", frame.close, "CENTER", 0, 0)
-  frame.close.label:SetWidth(24)
-  frame.close.label:SetJustifyH("CENTER")
   frame.rows = {}
   for i = 1, 6 do
     frame.rows[i] = W.iconRow(frame, -62 - (i - 1) * 28, { height = 26, value = "0 / 0" })

@@ -14,17 +14,19 @@ local function reset(host)
   end
 end
 
-local function region(parent, kind)
+local function region(parent, kind, template)
   parent.pool, parent.poolUsed = parent.pool or {}, parent.poolUsed or {}
-  local pool = parent.pool[kind] or {}
-  parent.pool[kind] = pool
-  local index = (parent.poolUsed[kind] or 0) + 1
-  parent.poolUsed[kind] = index
+  -- Templated frames pool apart from plain ones of the same kind.
+  local slot = template and (kind .. ":" .. template) or kind
+  local pool = parent.pool[slot] or {}
+  parent.pool[slot] = pool
+  local index = (parent.poolUsed[slot] or 0) + 1
+  parent.poolUsed[slot] = index
   local child = pool[index]
   if not child then
     if kind == "FontString" then child = parent:CreateFontString(nil, "OVERLAY")
     elseif kind == "Texture" then child = parent:CreateTexture(nil, "BACKGROUND")
-    else child = CreateFrame(kind, nil, parent) end
+    else child = CreateFrame(kind, nil, parent, template) end
     pool[index] = child
   end
   child:ClearAllPoints()
