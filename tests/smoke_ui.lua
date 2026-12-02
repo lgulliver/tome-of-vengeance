@@ -1,3 +1,10 @@
+local smokeProfiles = 0
+local output = print
+local function print(message)
+  if type(message) == "string" and message:match("^PASS smoke ") then smokeProfiles = smokeProfiles + 1 end
+  output(message)
+end
+
 local function sealFixture(state)
   local ns = {}
   assert(loadfile("TomeOfVengeance/Core/Outing.lua"))("TomeOfVengeance", ns)
@@ -1202,4 +1209,285 @@ do
   print("PASS smoke marker refresh fallback and reset")
 end
 
-print("52 smoke profiles passed, 0 failed")
+-- Grudge controller smoke: real death/kill paths and real signed wire packets.
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.math = setmetatable({ random = function() return 10 end }, { __index = math })
+  local ns = loadAddon(env)
+  strictCalls(env)
+  local function group()
+    env.homeGroup, env.homeRaid, env.leader = true, true, true
+    env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true },
+      { name = "Pug", guild = false } }
+  end
+  local function death()
+    env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.fire("PLAYER_DEAD")
+  end
+  local function kill()
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  end
+  local function wire(kind, guid, seq)
+    return ns.Grudges.encode({ kind = kind, guid = guid, createdAt = 900, at = 900, count = 1,
+      victim = "Bob-Home", enemyName = "Foe", classFile = "MAGE", avengedAt = 1000,
+      avenger = "Bob-Home", seq = seq }, "Bob-Home")
+  end
+  local function receive(text, channel, sender)
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", text, channel or "RAID", sender or "Bob")
+  end
+  local function grudgeSends()
+    local list = {}
+    for _, sent in ipairs(env.sent) do
+      local msg = ns.Grudges.decode(sent.text, "Hero-Home")
+      if msg then list[#list + 1] = msg; check(sent.channel == "RAID", "grudges use home raid only") end
+    end
+    return list
+  end
+  death(); check(next(ns.App.grudgeState().open) == nil, "no grudge from death outside outing")
+  group(); ns.App.startOuting()
+  local before = ns.UI.Toast.queueLength()
+  death()
+  check(ns.App.grudgeState().open.E1.victim == "Hero-Home", "own outing death creates grudge")
+  check(ns.App.grudgeState().open.E1.enemyName == "Fizz-Away", "created grudge preserves known foreign realm")
+  check(ns.UI.Toast.queueLength() == before, "own death suppresses extra grudge toast")
+  env.elapse(1)
+  check(grudgeSends()[1].kind == "G", "death broadcasts signed grudge")
+  local forged = wire("G", "E2", 1)
+  receive(forged, "GUILD"); receive(forged, "RAID", "Pug"); receive(forged .. "x")
+  check(ns.App.grudgeState().open.E2 == nil, "wrong channel sender and signature ignored")
+  receive(forged)
+  check(ns.App.grudgeState().open.E2, "guild grudge accepted from normalized sender")
+  local announced = ns.UI.Toast.queueLength()
+  receive(forged)
+  check(ns.UI.Toast.queueLength() == announced, "replay has no toast")
+  ns.App.stopOuting()
+  local sent = #grudgeSends()
+  kill()
+  check(ns.App.grudgeState().open.E1 == nil and #ns.App.grudgeState().history == 1, "kill avenges outside outing")
+  check(#grudgeSends() == sent, "outside avenge held")
+  env.elapse(1); ns.App.startOuting()
+  env.elapse(9); check(#grudgeSends() == sent, "sync waits jitter")
+  -- Hearing identical open record suppresses its pending gossip.
+  receive(wire("G", "E2", 2))
+  env.sendFailure = "false"; env.elapse(1)
+  check(#grudgeSends() == sent, "failed send does not consume pending revenge")
+  env.sendFailure = nil; env.elapse(1)
+  check(#grudgeSends() == sent + 1 and grudgeSends()[sent + 1].kind == "A", "next outing retries held avenge first")
+  env.elapse(3); check(#grudgeSends() == sent + 1, "heard gossip skipped")
+  local saved = ns.App.db.grudges
+  saved.open.E2.count = 999
+  check(ns.App.grudgeState().open.E2.count == 1, "global edits cannot change live grudge")
+  receive(wire("A", "E2", 3))
+  check(ns.App.grudgeState().open.E2 == nil, "received avenge clears")
+  check(env.Grudges == nil and env.OutingIntegrity == nil, "grudge signer remains private")
+  print("PASS smoke Grudge controller sync and revenge")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  local plate = env.addPlate("nameplate1")
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true } }
+  ns.App.startOuting()
+  local function receive(kind, seq)
+    local text = ns.Grudges.encode({ kind = kind, guid = "E1", createdAt = 1000, at = 1000,
+      count = 1, victim = "Bob-Home", enemyName = "Fizz", classFile = "MAGE",
+      avengedAt = 1001, avenger = "Bob-Home", seq = seq }, "Bob-Home")
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", text, "RAID", "Bob")
+  end
+  receive("G", 1)
+  local marker, icon = markerFor(env, plate)
+  check(marker and marker:IsShown(), "guild grudge marks enemy without personal debt")
+  check(icon:GetTexture() == "Interface\\Icons\\INV_BannerPVP_01", "red guild banner icon")
+  local rec = ns.Store.player(ns.App.db, ns.Compat.who("E1", "Fizz"), ns.Compat.context())
+  rec.deaths = 1; ns.UI.Plates.refresh()
+  check(icon:GetTexture() == "Interface\\Icons\\Ability_DualWield", "personal killer beats grudge")
+  rec.deaths = 3; ns.UI.Plates.refresh()
+  check(icon:GetTexture() == "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", "nemesis beats grudge")
+  rec.kills = 3; ns.UI.Plates.refresh()
+  check(icon:GetTexture() == "Interface\\Icons\\INV_BannerPVP_01", "settled personal score reveals guild grudge")
+  receive("A", 2); check(not marker:IsShown(), "avenge refresh removes grudge marker")
+  env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
+  check(next(ns.App.grudgeState().open) == nil, "reset clears private grudges")
+  print("PASS smoke Grudge nameplate precedence")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true } }
+  ns.App.startOuting()
+  env.advance(10)
+  local anns, show = {}, ns.UI.Toast.show
+  ns.UI.Toast.show = function(ann) anns[#anns + 1] = ann; return show(ann) end
+  local function receive(kind, seq, count)
+    local text = ns.Grudges.encode({ kind = kind, guid = "E1", createdAt = 1000, at = 1000,
+      count = count or 1, victim = "Bob-Home", enemyName = "Fizz-Away", classFile = "MAGE",
+      avengedAt = 1001, avenger = "Bob-Home", seq = seq }, "Bob-Home")
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", text, "RAID", "Bob")
+  end
+  receive("G", 1)
+  check(anns[1] and anns[1].title == "Guild grudge: Fizz-Away slew Bob", "creation toast follows realm display")
+  receive("G", 2, 2); check(#anns == 1, "repeat update does not repeat creation toast")
+  env.advance(10)
+  local sounds = #env.sounds
+  receive("A", 3)
+  check(anns[2].title == "Avenged Bob!" and anns[2].reason == "By Bob", "received revenge credits avenger")
+  check(#env.sounds == sounds + 1, "avenge plays sound")
+  receive("A", 4); check(#anns == 2, "duplicate tombstone has no extra toast")
+  local rec = ns.Grudges.create(ns.App.grudgeState(), { guid = "E1", name = "Fizz" }, "Bob-Home", 1002, true)
+  check(rec, "fresh grudge created")
+  env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+  env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  check(anns[#anns].title == "Avenged Bob!" and anns[#anns].reason == "By Hero", "own kill toast credits self")
+  print("PASS smoke Grudge toasts and sound")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  strictCalls(env)
+  local state = ns.App.grudgeState()
+  ns.Grudges.create(state, { guid = "E1", name = "Fizz-Home", classFile = "MAGE" }, "Bob-Home", 900, true)
+  ns.Grudges.create(state, { guid = "E1", name = "Fizz-Home", classFile = "MAGE" }, "Bob-Home", 940, true)
+  ns.Grudges.create(state, { guid = "E2", name = "Other-Away" }, "Sue-Away", 950, true)
+  ns.Grudges.avenge(state, "E2", "Amy-Home", 960)
+  ns.UI.Book.open("outing")
+  local book = env.TomeOfVengeanceBook
+  check(book.leftPage.grudges, "Outing exposes Grudges view even without outing")
+  book.leftPage.grudges:Click()
+  local row = book.rightPage.grudgeRows[1]
+  check(row.label:GetText() == "Fizz" and row.count:GetText() == "×2", "open enemy name and repeat count")
+  check(row.sub:GetText() == "slew Bob · 1m ago", "victim and relative time")
+  local r, g, b = row.label:GetTextColor()
+  local color = ns.UI.Widgets.classColor("MAGE")
+  check(near(r, color[1]) and near(g, color[2]) and near(b, color[3]), "enemy class color")
+  local history = book.rightPage.avengedRows[1]
+  check(history.label:GetText() == "Other-Away" and history.sub:GetText() == "avenged by Amy", "Avenged history follows realm rules")
+  local count = #env.frames
+  for _ = 1, 3 do ns.UI.OutingPage.refresh() end
+  check(#env.frames == count, "Grudges refresh reuses controls")
+  book.leftPage.grudges:Click()
+  check(book.rightPage.action and book.rightPage.prompt, "switch returns to outing controls")
+  print("PASS smoke Outing Grudges view")
+end
+
+for _, tampered in ipairs({ false, true }) do
+  local env = dofile("tests/wow_stub.lua")
+  local private = {}
+  for _, file in ipairs({ "Outing", "Grudges" }) do
+    assert(loadfile("TomeOfVengeance/Core/" .. file .. ".lua"))("TomeOfVengeance", private)
+  end
+  local state = private.Grudges.new()
+  private.Grudges.create(state, { guid = "E1", name = "Foe" }, "Bob-Home", 900, true)
+  local saved = private.Grudges.save(state)
+  if tampered then saved.open.E1.count = 999 end
+  env.TomeOfVengeanceDB = { grudges = saved, total = { kills = 7, deaths = 4 } }
+  local ns = loadAddon(env)
+  check((ns.App.grudgeState().open.E1 ~= nil) == not tampered, "reload validates grudge seal")
+  check(ns.App.db.total.kills == 7 and ns.App.db.total.deaths == 4, "grudge reset preserves personal totals")
+  env.fire("ADDON_LOADED", "TomeOfVengeance")
+  local warnings = 0
+  for _, text in ipairs(env.messages) do
+    if text == "Tome of Vengeance: guild grudges failed their integrity check and were reset." then warnings = warnings + 1 end
+  end
+  check(warnings == (tampered and 1 or 0), "bad seal warns once")
+  if not tampered then
+    env.homeGroup, env.homeRaid, env.leader = true, true, true
+    env.roster = { { name = "Hero", guild = true, leader = true } }
+    ns.App.startOuting()
+    for _, missing in ipairs({ "C_ChatInfo", "UnitName", "GetServerTime", "C_NamePlate", "PlaySound" }) do env[missing] = nil end
+    strictCalls(env)
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Foe", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+    env.elapse(12)
+    check(ns.App.grudgeState().open.E1 == nil, "cached character identity permits avenge when UnitName missing")
+    check(ns.App.db.total.kills == 8 and ns.App.outingState().me.kills == 1, "missing APIs preserve tracking and outing credit")
+  end
+  print("PASS smoke Grudge reload " .. (tampered and "tampered" or "intact missing APIs"))
+end
+
+-- Forever-style kill confirmation must still gate grudge revenge.
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
+  env.C_Secrets = { HasSecretRestrictions = function() return true end }
+  local honors = 0
+  env.GetPVPSessionStats = function() return honors end
+  local ns = loadAddon(env)
+  strictCalls(env)
+  ns.Grudges.create(ns.App.grudgeState(), { guid = "E1", name = "Fizz" }, "Bob-Home", 900, true)
+  env.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+  env.fire("UNIT_DIED", "E1")
+  check(ns.App.grudgeState().open.E1, "unconfirmed death cannot avenge grudge")
+  honors = 1; env.fire("PLAYER_PVP_KILLS_CHANGED")
+  check(ns.App.grudgeState().open.E1 == nil and ns.App.db.total.kills == 1, "honour confirmed kill avenges once")
+  env.fire("PLAYER_PVP_KILLS_CHANGED")
+  check(#ns.App.grudgeState().history == 1, "duplicate honour event cannot double avenge")
+  print("PASS smoke Forever grudge honour confirmation")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.math = setmetatable({ random = function() return 0 end }, { __index = math })
+  local private = {}
+  for _, file in ipairs({ "Outing", "Grudges" }) do
+    assert(loadfile("TomeOfVengeance/Core/" .. file .. ".lua"))("TomeOfVengeance", private)
+  end
+  local state = private.Grudges.new()
+  for i = 1, 3 do private.Grudges.create(state, { guid = "E" .. i }, "Bob-Home", 900 + i, true) end
+  private.Grudges.avenge(state, "E1", "Hero-Home", 910)
+  env.TomeOfVengeanceDB = { grudges = private.Grudges.save(state) }
+  local ns = loadAddon(env)
+  strictCalls(env)
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true } }
+  ns.App.startOuting()
+  local count = 0
+  for second = 1, 3 do
+    env.elapse(1)
+    local actual = 0
+    for _, sent in ipairs(env.sent) do
+      local msg = ns.Grudges.decode(sent.text, "Hero-Home")
+      if msg then
+        actual = actual + 1
+        if actual == 1 then check(msg.kind == "A", "outside revenge survives reload and sends first") end
+      end
+    end
+    check(actual == count + 1, "sync sends exactly one grudge per second")
+    count = actual
+  end
+  check(#env.tickers == 1, "grudges reuse existing outing ticker")
+  print("PASS smoke Grudge reload pending revenge and sync rate")
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.math = setmetatable({ random = function() return 10 end }, { __index = math })
+  local ns = loadAddon(env)
+  strictCalls(env)
+  ns.Grudges.create(ns.App.grudgeState(), { guid = "OLD", name = "Old foe" }, "Bob-Home", 900, true)
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true } }
+  ns.App.startOuting()
+  env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+  env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.fire("PLAYER_DEAD")
+  env.elapse(9)
+  local count = 0
+  for _, sent in ipairs(env.sent) do
+    local msg = ns.Grudges.decode(sent.text, "Hero-Home")
+    if msg then count = count + 1; check(msg.guid == "E1", "live change preserves jitter on old gossip") end
+  end
+  check(count == 1, "live change sends while old gossip waits")
+  env.elapse(1)
+  local last = ns.Grudges.decode(env.sent[#env.sent].text, "Hero-Home")
+  check(last and last.guid == "OLD", "saved gossip sends when original jitter expires")
+  print("PASS smoke Grudge live changes preserve gossip jitter")
+end
+
+print(smokeProfiles .. " smoke profiles passed, 0 failed")

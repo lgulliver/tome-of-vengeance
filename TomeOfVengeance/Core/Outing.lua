@@ -37,6 +37,12 @@ local function hash(...)
   return string.format("%08x", h)
 end
 
+-- Shared only through the addon's private namespace; never exported to _G.
+ns.OutingIntegrity = {
+  sign = hash,
+  verify = function(sig, ...) return type(sig) == "string" and sig == hash(...) end,
+}
+
 local function normalized(sender)
   if type(sender) == "string" then return (sender:gsub("%s", "")) end
 end

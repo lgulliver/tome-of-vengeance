@@ -3,9 +3,54 @@ local _, ns = ...
 local Book, Theme, W = ns.UI.Book, ns.UI.Theme, ns.UI.Widgets
 local Board, O = ns.UI.OutingBoard, ns.Outing
 local Page = {}
+local showGrudges = false
 ns.UI.OutingPage = Page
 
 function Page.refresh() Book.refresh("outing") end
+
+local function relative(at)
+  local seconds = math.max(0, ns.Compat.outingTime() - at)
+  if seconds < 60 then return seconds .. "s ago" end
+  if seconds < 3600 then return math.floor(seconds / 60) .. "m ago" end
+  if seconds < 86400 then return math.floor(seconds / 3600) .. "h ago" end
+  return math.floor(seconds / 86400) .. "d ago"
+end
+
+local function buildGrudges(host)
+  host.action, host.badge, host.prompt = nil, nil, nil
+  host.grudgeRows, host.avengedRows = {}, {}
+  local state, rows = ns.App.grudgeState(), {}
+  for _, rec in pairs(state.open) do rows[#rows + 1] = rec end
+  table.sort(rows, function(a, b)
+    if a.at ~= b.at then return a.at > b.at end
+    return a.guid < b.guid
+  end)
+  local y = W.heading(host, "Grudges", 0)
+  if #rows == 0 then
+    Book.text(host, "No open guild grudges.", y, 13, Theme.MUTED)
+    y = y - 32
+  end
+  for _, rec in ipairs(rows) do
+    local row = W.iconRow(host, y, { name = W.name(rec.enemyName), nameColor = W.classColor(rec.classFile),
+      value = rec.count > 1 and ("×" .. rec.count) or nil,
+      sub = "slew " .. W.name(rec.victim) .. " · " .. relative(rec.at) })
+    host.grudgeRows[#host.grudgeRows + 1] = row
+    y = y - 54
+  end
+  y = W.heading(host, "Avenged", y - 10)
+  if #state.history == 0 then
+    Book.text(host, "No grudges avenged yet.", y, 13, Theme.MUTED)
+    y = y - 32
+  end
+  for _, rec in ipairs(state.history) do
+    local known = ns.App.db.players[rec.guid] or {}
+    local row = W.iconRow(host, y, { name = W.name(rec.enemyName or known.name or rec.guid),
+      nameColor = W.classColor(rec.classFile or known.classFile), sub = "avenged by " .. W.name(rec.avenger) })
+    host.avengedRows[#host.avengedRows + 1] = row
+    y = y - 54
+  end
+  host:SetHeight(math.max(460, -y + 16))
+end
 
 Book.registerSection("outing", {
   label = "outing", order = 5.5,
@@ -29,8 +74,13 @@ Book.registerSection("outing", {
       y = y - 72
     end
     Board.button(host, "Toggle floating board", y, function() Board.toggle() end)
+    host.grudges = Board.button(host, showGrudges and "View outing" or "View grudges", y - 38, function()
+      showGrudges = not showGrudges
+      Page.refresh()
+    end)
   end,
   buildEntry = function(host)
+    if showGrudges then buildGrudges(host); return end
     local state = ns.App.outingState()
     local active = O.isActive(state)
     Book.text(host, "Guild outing", -3, 18, Theme.HEADING):SetWidth(140)

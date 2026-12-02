@@ -90,7 +90,7 @@ end
 
 local function play(ann)
   local settings = ns.App and ns.App.db and ns.App.db.settings or {}
-  if settings.sound then
+  if settings.sound and not ann.silent then
     ns.Compat.playSound(ns.Data.Sounds.forKind(ann.kind, settings))
   end
 end

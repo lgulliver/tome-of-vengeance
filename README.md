@@ -14,6 +14,7 @@ Remember every enemy player you've slain and every foe who slew you, in a PvP jo
 - Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
 - Movable Tome window, minimap launcher and settings inside the Tome.
 - Guild outings with a live leaderboard, movable top-five board and saved last result.
+- Persistent guild grudges created during outings, shared revenge markers, avenged history and toasts.
 
 ## Screenshots
 
@@ -73,6 +74,17 @@ An authorized Stop keeps the final result and prevents that outing from restarti
 Outing messages use only home PARTY/RAID channels. Instance kills still count locally; blocked sends are dropped, and full tallies retry on the 30-second heartbeat. While an instance group shadows home roster units, incoming outing traffic and assistant controls wait until return; the home leader can still manage locally. Client API availability and restrictions need in-game verification on each supported client.
 
 “Post outing summary to guild chat” defaults off. When enabled, only the member pressing Stop posts one line with totals, duration and top scorer. No other outing traffic uses guild chat. Stop flushes your final tally before ending; transport-rejected final tally/Stop messages retry every 30 seconds while you remain in the home group.
+
+### Guild grudges
+
+An enemy who kills you during an active outing becomes a guild grudge. Repeat deaths update the latest victim, time and count. Grudges persist across outings and reloads until a guildmate records a kill against that enemy. Your own kill clears the grudge immediately, even outside an outing; that revenge is saved and shared at the next outing. Kill confirmation follows the same rules as personal tracking.
+
+Open **Outing → View grudges** for open enemies, their latest victims and repeat counts, followed by the last 20 avenged entries. **View outing** returns to the leaderboard. Hostile nameplates use a red banner for guild grudges; your own nemesis skull or killer swords take precedence. New shared grudges show a toast, except for your own death. Revenge shows “Avenged <victim>!” and credits the avenger, with sound when enabled. If a revenge arrives before the matching grudge, its packet has no victim/name: the toast says “Avenged!” and the history uses the enemy GUID until matching metadata is available.
+
+Grudge messages use the outing's signed home PARTY/RAID transport and accept only guildmates in that group during an active outing. Joining, starting or resuming syncs saved open grudges and tombstones after a random 0–10 second delay, at roughly one message per second. Entries already heard during that outing are skipped; blocked sends retry through the existing ticker. Live changes bypass the initial delay, and revenge during an outing sends immediately. No grudge traffic uses GUILD or INSTANCE_CHAT.
+
+Saved grudge state has its own integrity seal and stays separate from live state. A failed seal clears grudges with one chat notice and preserves personal records and outing scores. Keep at most 50 open grudges (oldest updated dropped), 20 avenged display entries and 200 recent revenge tombstones. Tombstones prevent a retained grudge generation from reopening through stale gossip; a later death creates a fresh generation. Concurrent copies merge without adding gossip counts together.
+
 
 ## How kills and deaths are counted
 

@@ -4,6 +4,7 @@ local Plates = {}
 ns.UI.Plates = Plates
 local markers, units = {}, {}
 local icons = {
+  grudge = { "Interface\\Icons\\INV_BannerPVP_01", 18 },
   killer = { "Interface\\Icons\\Ability_DualWield", 16 },
   nemesis = { "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", 20 },
 }
@@ -67,6 +68,10 @@ function Plates.show(unit)
   local marker = markers[plate]
   hide(marker)
   local kind = ns.Nemesis.mark(db.players[guid], db.settings.nemesisThreshold)
+  if not kind and ns.App.grudgeState then
+    local state = ns.App.grudgeState()
+    if state.open[guid] then kind = "grudge" end
+  end
   if not kind then return end
   marker = marker or create(plate)
   if not marker or not supports(marker.frame, frameMethods) or not supports(marker.texture, textureMethods) then return end

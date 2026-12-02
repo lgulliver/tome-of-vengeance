@@ -18,14 +18,94 @@ function App.toggle()
   if ns.UI and ns.UI.Book then pcall(ns.UI.Book.toggle) end
 end
 
-local O = ns.Outing
+local O, G = ns.Outing, ns.Grudges
 local outingTicker, lastTally, lastPayload, sendingId
-local outing = {}
+local outing, grudges = {}, G.new()
+local grudgeQueue, grudgeLive, grudgeHeard, grudgeSession = {}, {}, {}, nil
+local grudgeReady, grudgeLast = 0, nil
+function App.grudgeState() return grudges end
+local function saveGrudges() App.db.grudges = G.save(grudges) end
+local function grudgeMe() return C.me() or outing.meName end
+local function grudgeKey(rec)
+  local key = rec.kind .. ":" .. rec.guid .. ":" .. rec.createdAt
+  if rec.kind == "G" then
+    key = key .. ":" .. rec.at .. ":" .. rec.count .. ":" .. rec.victim .. ":" .. rec.enemyName .. ":" .. rec.classFile
+  end
+  return key
+end
+local function beginGrudgeSync()
+  grudgeSession, grudgeQueue, grudgeLive, grudgeHeard = outing.id, {}, {}, {}
+  grudgeReady = C.outingTime() + math.random(0, 10)
+  -- Tombstones first: stale open records must not briefly revive grudges.
+  for _, rec in pairs(grudges.tombstones) do grudgeQueue[#grudgeQueue + 1] = rec end
+  table.sort(grudgeQueue, function(a, b) return grudgeKey(a) < grudgeKey(b) end)
+  local open = {}
+  for _, rec in pairs(grudges.open) do open[#open + 1] = rec end
+  table.sort(open, function(a, b) return grudgeKey(a) < grudgeKey(b) end)
+  for _, rec in ipairs(open) do grudgeQueue[#grudgeQueue + 1] = rec end
+end
+local function transmitGrudge(rec, now)
+  local payload = G.encode(G.message(grudges, rec), grudgeMe())
+  saveGrudges()
+  grudgeLast = now
+  return C.sendOuting(payload)
+end
+local function grudgeTick(now)
+  if grudgeSession ~= outing.id then beginGrudgeSync() end
+  if grudgeLast and now - grudgeLast < 1 then return end
+  while true do
+    local queue = #grudgeLive > 0 and grudgeLive or grudgeQueue
+    if queue == grudgeQueue and now < grudgeReady then return end
+    local rec = queue[1]
+    if not rec then return end
+    local current = rec.kind == "G" and grudges.open[rec.guid]
+      or grudges.tombstones[rec.guid .. ":" .. string.format("%.0f", rec.createdAt)]
+    if current ~= rec or grudgeHeard[grudgeKey(rec)] then table.remove(queue, 1)
+    else
+      if transmitGrudge(rec, now) then
+        grudgeHeard[grudgeKey(rec)] = true
+        table.remove(queue, 1)
+      end
+      return
+    end
+  end
+end
+local function queueGrudge(rec)
+  if not rec or not O.isActive(outing) then return end
+  if grudgeSession ~= outing.id then beginGrudgeSync() end
+  -- Live changes bypass only their own delay, preserving jitter for old gossip.
+  if rec.kind == "A" and transmitGrudge(rec, C.outingTime()) then
+    grudgeHeard[grudgeKey(rec)] = true
+    return
+  end
+  table.insert(grudgeLive, 1, rec)
+end
+local function announceGrudge(event, rec)
+  if not rec then return end
+  local realm = (grudgeMe() or ""):match("^[^-]+%-(.+)$")
+  local function name(value) return ns.Display.name(value, nil, realm) end
+  if event == "created" and rec.victim ~= grudgeMe() then
+    App.announce({ { kind = "grudge", silent = true, header = "Tome of Vengeance",
+      title = "Guild grudge: " .. name(rec.enemyName or rec.guid) .. " slew " .. name(rec.victim) } })
+  elseif event == "avenged" then
+    App.announce({ { kind = "avenged", header = "Guild grudge",
+      title = rec.victim and ("Avenged " .. name(rec.victim) .. "!") or "Avenged!",
+      reason = "By " .. name(rec.avenger) } })
+  end
+end
+local function refreshGrudges()
+  saveGrudges()
+  if ns.UI.Plates then ns.UI.Plates.refresh() end
+  if ns.UI.OutingPage then ns.UI.OutingPage.refresh() end
+end
 function App.outingState() return outing end
 local function saveOuting() App.db.outing = O.save(outing) end
 
 function App.refreshOuting(event)
   saveOuting()
+  if O.isActive(outing) then
+    if event == "started" or event == "joined" or event == "resumed" then beginGrudgeSync() end
+  else grudgeSession, grudgeQueue, grudgeLive, grudgeHeard = nil, {}, {}, {} end
   if ns.UI.OutingBoard then ns.UI.OutingBoard.refresh(event) end
   if ns.UI.OutingPage then ns.UI.OutingPage.refresh() end
   if event == "started" or event == "joined" then
@@ -105,6 +185,7 @@ local function outingTick()
       return
     end
     if O.tick(state, now) then App.refreshOuting("ended"); return end
+    grudgeTick(now)
     local payload = state.me.kills .. ":" .. state.me.deaths
     local heartbeat = not lastTally or now - lastTally >= O.HEARTBEAT
     if sendingId ~= state.id or heartbeat or (payload ~= lastPayload and now - lastTally >= O.THROTTLE) then
@@ -157,6 +238,14 @@ end
 local function recordDeath(result, ctx)
   local entry = names[result.who.guid]
   App.announce(ns.Record.death(App.db, C.who(result.who.guid, entry and entry.name or result.who.name), ctx))
+  local who = App.db.players[result.who.guid] or result.who
+  local enemyName = who.name
+  if enemyName and not enemyName:find("-", 1, true) and who.realm and who.realm ~= "" then
+    enemyName = enemyName .. "-" .. who.realm
+  end
+  local rec = G.create(grudges, { guid = result.who.guid, name = enemyName, classFile = who.classFile },
+    grudgeMe(), C.outingTime(), O.isActive(outing))
+  if rec then queueGrudge(rec); refreshGrudges() end
   refreshPlates()
   ns.Outing.credit(outing, "deaths")
   saveOuting()
@@ -172,6 +261,8 @@ end
 
 local function credit(held)
   App.announce(ns.Record.kill(App.db, held.who, held.ctx))
+  local rec = G.avenge(grudges, held.who.guid, grudgeMe(), C.outingTime())
+  if rec then queueGrudge(rec); refreshGrudges(); announceGrudge("avenged", rec) end
   refreshPlates()
   ns.Outing.credit(outing, "kills")
   saveOuting()
@@ -182,6 +273,10 @@ local function handle(event, ...)
     if ... ~= addon or App.db then return end
     TomeOfVengeanceDB = ns.Store.migrate(TomeOfVengeanceDB or {})
     App.db = TomeOfVengeanceDB
+    local grudgeReset
+    grudges, grudgeReset = G.restore(App.db.grudges)
+    if grudgeReset then print("Tome of Vengeance: guild grudges failed their integrity check and were reset.") end
+    saveGrudges()
     combat = ns.CombatLog.new({ playerGUID = C.playerGUID(), isSecret = C.isSecret, window = 12 })
     if ns.UI and ns.UI.Book and ns.UI.Book.create then ns.UI.Book.create() end
     if ns.UI and ns.UI.Minimap then ns.UI.Minimap.create() end
@@ -216,6 +311,16 @@ local function handle(event, ...)
     if prefix ~= O.PREFIX or channel ~= C.groupChannel() or not C.groupChannel() then return end
     sender = C.normalizeName(sender)
     if sender == C.me() then return end
+    local grudgeMsg = G.decode(text, sender)
+    if grudgeMsg then
+      local change, rec = G.receive(grudges, grudgeMsg, sender, C.senderAuth(sender), O.isActive(outing))
+      if change then
+        announceGrudge(change, rec)
+        grudgeHeard[grudgeKey(grudgeMsg)] = true
+        refreshGrudges()
+      end
+      return
+    end
     local msg = C.decodeOuting(text, sender)
     if not msg then return end
     local state = outing
@@ -333,6 +438,8 @@ if StaticPopupDialogs then
     OnAccept = function()
       TomeOfVengeanceDB = ns.Store.migrate({})
       App.db, sightings, names = TomeOfVengeanceDB, {}, {}
+      grudges, grudgeQueue, grudgeLive, grudgeHeard, grudgeSession = G.new(), {}, {}, {}, nil
+      saveGrudges()
       refreshPlates()
       local faction = C.context().faction
       if faction then App.db.factionsSeen[faction] = true end
