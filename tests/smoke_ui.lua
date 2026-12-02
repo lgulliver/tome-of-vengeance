@@ -74,10 +74,33 @@ for _, retail in ipairs({ true, false }) do
   check(db.players.E1.realm == "Away", "identity realm")
 
   Book.open("races", "Gnome")
-  check(book.rightPage.stats:GetText():find("Slain: 1", 1, true), "race entry shows kill")
+  check(book.rightPage.tiles[1].value:GetText() == "1", "race entry shows kill")
   local gnome
   for _, row in ipairs(book.leftPage.rows) do if row.key == "Gnome" then gnome = row end end
   check(gnome and gnome.count:GetText() == "1" and gnome.label:GetText() == "Gnome", "race unlock refreshed")
+  check(gnome.icon and gnome.icon._atlas == "raceicon-gnome-male", "race atlas icon")
+  local textureAPI = env.C_Texture
+  env.C_Texture = nil
+  Book.open("races", "Gnome")
+  for _, row in ipairs(book.leftPage.rows) do
+    if row.key == "Gnome" then check(not row.icon, "missing race API renders without icon") end
+  end
+  env.RACE_ICON_TCOORDS = { GNOME_MALE = { 0.5, 0.75, 0, 0.25 } }
+  Book.open("races", "Gnome")
+  for _, row in ipairs(book.leftPage.rows) do
+    if row.key == "Gnome" then check(row.icon and row.icon._coords[1] == 0.5 and row.icon._coords[2] == 0.75, "Classic race texture fallback") end
+  end
+  env.RACE_ICON_TCOORDS, env.C_Texture = nil, textureAPI
+  db.races.Gnome.kills, db.races.Gnome.deaths = 28, 11
+  Book.open("races", "Gnome")
+  check(book.rightPage.tiles[1].value:GetText() == "28" and book.rightPage.tiles[2].value:GetText() == "11", "race stat tiles")
+  db.races.Gnome.kills, db.races.Gnome.deaths = 1, 0
+  local long = ns.UI.Widgets.iconRow(book.rightPage, -400, {
+    name = "Benjamin Hammertime-Argent Dawn", value = "999 / 999" })
+  check(long.label:GetWidth() <= long:GetWidth() - long.count:GetWidth() - 8, "long name reserves value column")
+  check(long.label._h == 18 and long.label._wordWrap == false, "name stays one truncated line")
+  check(long.count:GetNumPoints() == 1 and long.count:GetPoint() == "TOPRIGHT", "tally has one right anchor")
+  check(long.count:GetHeight() == 18 and long.count._wordWrap == false, "tally stays inside reserved column")
   gnome:Click()
   check(book.key == "Gnome", "index click selects entry")
   if retail then
@@ -85,23 +108,28 @@ for _, retail in ipairs({ true, false }) do
     check(book.leftPaper.scroll:GetVerticalScroll() > 0, "long roster scrolls")
   end
   Book.open("classes", "MAGE")
-  check(book.rightPage.stats:GetText():find("Slain: 1", 1, true), "class entry shows kill")
+  check(book.rightPage.tiles[1].value:GetText() == "1", "class entry shows kill")
   local mage
   for _, row in ipairs(book.leftPage.rows) do if row.key == "MAGE" then mage = row end end
   local c = env.RAID_CLASS_COLORS.MAGE
-  check(near(select(1, mage.label:GetTextColor()), ns.UI.Theme.onParchment({ c.r, c.g, c.b })[1]), "class colour darkened for parchment")
+  check(near(select(1, mage.label:GetTextColor()), c.r), "raw class colour on dark panel")
   check(mage.icon and mage.icon:IsShown(), "unlocked class shows icon")
   for _, row in ipairs(book.leftPage.rows) do
-    if row.key ~= "MAGE" then check(not row.icon, "locked class hides icon") end
+    if row.key ~= "MAGE" then check(row.placeholder and row.placeholder:GetText() == "?", "locked class placeholder") end
   end
-  local tab1, tab2 = book.tabs[1], book.tabs[2]
-  check(tab2._points[1][4] - tab1._points[1][4] == tab1:GetWidth(), "tabs sized to their labels")
-  check(#book.tabs == 7, "seven top section links")
-  local lastTab = book.tabs[#book.tabs]
-  check(lastTab._points[1][4] + lastTab:GetWidth() <= book:GetWidth(), "seventh tab fits book")
-  for _, id in ipairs({ "nemeses", "guilds", "ledger", "titles", "settings" }) do
-    Book.open(id)
-    check(book.section == id, "section opens: " .. id)
+  check(book.sidebar and #book.sidebar.entries == 7, "sidebar matches registered sections")
+  Book.registerSection("test-section", { label = "Test section", order = 99,
+    buildIndex = function() end, buildEntry = function() end })
+  check(#book.sidebar.entries == 8, "sidebar supports eight sections")
+  for _, entry in ipairs(book.sidebar.entries) do
+    local _, _, _, x, y = entry:GetPoint()
+    check(x >= 0 and x + entry:GetWidth() <= book.sidebar:GetWidth(), "sidebar entry fits width")
+    check(-y + entry:GetHeight() <= book.sidebar:GetHeight(), "sidebar entry fits height")
+    entry:Click()
+    check(book.section == entry.id and entry.selected:IsShown(), "sidebar click selects and highlights")
+    for _, other in ipairs(book.sidebar.entries) do
+      check(other.selected:IsShown() == (other == entry), "only active sidebar highlighted")
+    end
   end
   Book.open("races", "Human")
   check(book.rightPage.prompt:GetText() == "Slay one to fill this page.", "locked entry prompt")
@@ -114,8 +142,9 @@ for _, retail in ipairs({ true, false }) do
   Book.toggle()
   local function contains(host, value)
     for _, child in ipairs(host._children) do
-      if child._shown ~= false or child._kind == "FontString" then
+      if child:IsShown() then
         if child._text and child._text:find(value, 1, true) then return true end
+        if contains(child, value) then return true end
       end
     end
     return false
@@ -133,22 +162,34 @@ for _, retail in ipairs({ true, false }) do
   Book.open("guilds")
   local guildRow
   for _, row in ipairs(book.leftPage.rows) do if row.key == guildKey then guildRow = row end end
-  check(guildRow and contains(guildRow, "Horde Pride   3 / 3"), "guild index totals")
+  check(guildRow and guildRow.label:GetText() == "Horde Pride" and guildRow.count:GetText() == "|cff45d9593|r / |cffff4d4d3|r", "guild index totals")
   check(contains(guildRow, "Silvermoon · 2 met"), "guild index realm and members")
   guildRow:Click()
   check(book.section == "guilds" and book.key == guildKey, "guild row opens entry")
   Book.open("guilds", guildKey)
-  check(book.section == "guilds" and contains(book.rightPage, "Members met"), "guild entry opens")
-  check(contains(book.rightPage, "Slain: 3") and contains(book.rightPage, "Slain by: 3"), "guild entry totals")
-  check(contains(book.rightPage, "World: 1 / 3") and contains(book.rightPage, "Arena: 0 / 0"), "guild contexts")
-  check(contains(book.rightPage, "Bob   2 / 0"), "non-nemesis member text")
-  local memberButton
-  for _, child in ipairs(book.rightPage._children) do
-    if child._kind == "Button" and child:IsShown() and contains(child, "Amy   1 / 3") then memberButton = child end
-  end
+  check(book.section == "guilds" and contains(book.rightPage, "MEMBERS MET"), "guild entry opens")
+  check(book.rightPage.tiles[1].value:GetText() == "3" and book.rightPage.tiles[2].value:GetText() == "3", "guild entry totals")
+  check(book.rightPage.contexts[1].count:GetText() == "|cff45d9591|r / |cffff4d4d3|r"
+    and book.rightPage.contexts[3].count:GetText() == "|cff45d9590|r / |cffff4d4d0|r", "guild contexts")
+  check(book.rightPage.members[1].label:GetText() == "Amy" and book.rightPage.members[2].label:GetText() == "Bob", "guild members rendered")
+  local memberButton = book.rightPage.members[1]
+  check(memberButton.badge and memberButton.badge.label:GetText() == "NEMESIS", "guild nemesis badge")
+  check(not book.rightPage.members[2].badge, "ordinary member has no badge")
   check(memberButton, "nemesis member linked")
   memberButton:Click()
   check(book.section == "nemeses" and book.key == "G1", "member opens nemesis entry")
+  check(book.rightPage.tiles[1].label:GetText() == "YOU SLEW"
+    and book.rightPage.tiles[2].label:GetText() == "SLEW YOU"
+    and book.rightPage.tiles[3].label:GetText() == "STILL OWED", "nemesis tile labels")
+  check(book.rightPage.tiles[1].value:GetText() == "1" and book.rightPage.tiles[2].value:GetText() == "3"
+    and book.rightPage.tiles[3].value:GetText() == "2", "nemesis owed deaths minus kills")
+  check(book.rightPage.header.badge and book.rightPage.header.badge.label:GetText() == "NEMESIS", "nemesis header badge")
+  db.players.G1.kills = 9
+  Book.open("nemeses", "G1")
+  check(book.rightPage.tiles[3].value:GetText() == "0", "still owed never negative")
+  db.players.G1.kills = 1
+  Book.open("nemeses", "stale")
+  check(contains(book.rightPage, "Choose a foe to read their story."), "stale nemesis prompt")
   Book.open("guilds", "stale")
   check(contains(book.rightPage, "Choose a guild to read its tally."), "stale guild prompt")
   db.players = players
@@ -157,7 +198,7 @@ for _, retail in ipairs({ true, false }) do
   Book.open("races", "Gnome")
   check(contains(book.rightPage, "Next title at 250: Bane of the Tinkerers"), "next tier rendered")
   check(contains(book.rightPage, "Gnome Punter (10)"), "earned title rendered")
-  check(contains(book.rightPage, "Fizz-Away"), "most slain rendered")
+  check(book.rightPage.players[1].label:GetText() == "Fizz-Away", "most slain rendered")
   db.races.Gnome.kills = 1000
   Book.open("races", "Gnome")
   check(contains(book.rightPage, "Every title earned"), "final tier rendered")
@@ -235,10 +276,16 @@ for _, retail in ipairs({ true, false }) do
   check(contains(book.rightPage, "Enemy Guild"), "player detail includes guild")
   Book.open("ledger")
   check(book.leftPage.rows[1].event == db.ledger[#db.ledger], "ledger newest first")
+  local ledgerRow = book.leftPage.rows[1]
+  check(ledgerRow.icon and ledgerRow.label:GetText() == "Slain by Fizz", "ledger icon and event label")
+  check(ledgerRow.sub:GetText():find("Duskwood", 1, true) and ledgerRow.sub:GetText():find("1970", 1, true), "ledger time and zone")
+  check(near(select(1, ledgerRow.label:GetTextColor()), ns.UI.Theme.DEATH[1]), "ledger death colour")
   book.leftPage.rows[1]:Click()
   check(book.section == "nemeses" and book.key == db.ledger[#db.ledger].guid, "ledger opens any player")
   Book.open("titles")
   check(#book.leftPage.rows >= 2, "earned titles listed")
+  check(contains(book.leftPage, "OVERALL"), "titles grouped by gold heading")
+  check(book.leftPage.rows[1].label, "titles use shared rows")
   book.leftPage.rows[1]:Click()
   check(db.activeTitle == book.leftPage.rows[1].key and book.activeTitle:GetText() == ns.Titles.name(db.activeTitle), "title click updates header")
   check(ns.UI.Minimap.button:IsShown(), "minimap created")
@@ -254,6 +301,12 @@ for _, retail in ipairs({ true, false }) do
   ns.UI.Minimap.button:Click()
   check(not Book.isShown(), "minimap toggles book")
   Book.open("settings")
+  check(book.leftPage.controls.threshold:GetWidth() <= book.leftPage:GetWidth() - 40, "threshold fits narrow pane")
+  for _, key in ipairs({ "alerts", "sound", "minimap" }) do
+    local label = book.leftPage.controls[key].label
+    check(label and label:GetWidth() <= book.leftPage:GetWidth() - 56, "checkbox label fits pane")
+  end
+  check(book.rightPage.erase.fill and book.rightPage.erase.fill._color[1] == ns.UI.Theme.INSET[1], "settings dark button inset")
   book.leftPage.controls.minimap:Click()
   check(not db.settings.minimap and not ns.UI.Minimap.button:IsShown(), "minimap setting hides button")
   book.leftPage.controls.alerts:Click()
@@ -393,6 +446,13 @@ do
   env.C_DeathRecap.GetRecapEvents = function() return {} end
   env.fire("PLAYER_DEAD")
   check(db.total.deaths == 1, "empty recap records nothing")
+
+  for _, section in ipairs({ "races", "classes", "nemeses", "guilds", "ledger", "titles", "settings" }) do
+    ns.UI.Book.open(section)
+    check(env.TomeOfVengeanceBook.section == section, "restricted UI opens " .. section)
+  end
+  ns.UI.Book.open("races", "Gnome")
+  check(env.TomeOfVengeanceBook.rightPage.tiles[1].value:GetText() == "2", "restricted race tiles")
 
   env.SlashCmdList.TOMEOFVENGEANCE("debug")
   check(env.messages[#env.messages]:find("source: death recap", 1, true), "debug reports restriction")

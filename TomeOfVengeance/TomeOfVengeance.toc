@@ -21,6 +21,7 @@ Core/Record.lua
 # Compat.lua, UI files, and TomeOfVengeance.lua follow Core as implemented.
 Compat.lua
 UI/Theme.lua
+UI/Widgets.lua
 UI/Toast.lua
 UI/Book.lua
 UI/Pages/Races.lua

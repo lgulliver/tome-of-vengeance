@@ -35,89 +35,80 @@ end
 
 local function text(parent, value, y, size, color)
   local label = region(parent, "FontString")
-  -- Outline only helps gold on the dark cover; on parchment it muddies the ink.
   label:SetFontObject(Theme.font(size or 15, size == 20 and color == Theme.GOLD_TEXT, (size or 15) >= 16))
   label:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y)
   label:SetWidth(parent:GetWidth() - 24)
   label:SetJustifyH("LEFT")
-  label:SetTextColor(unpack(color or Theme.INK))
+  label:SetTextColor(unpack(color or Theme.TEXT))
   label:SetText(value)
   return label
 end
 Book.text = text
 
--- Faint ink wash on hover; the HIGHLIGHT layer shows only while the mouse is over the button.
+-- HIGHLIGHT regions show only while the mouse is over the button.
 function Book.highlight(row)
   if row.wash then return end
   row.wash = row:CreateTexture(nil, "HIGHLIGHT")
   row.wash:SetAllPoints()
-  row.wash:SetColorTexture(Theme.INK[1], Theme.INK[2], Theme.INK[3], 0.08)
+  row.wash:SetColorTexture(1, 1, 1, 0.08)
 end
 Book.region = region
 
-local function page(parent, x)
-  local paper = CreateFrame("Frame", nil, parent)
-  paper:SetSize(410, 452)
-  paper:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -66)
-  -- The cover is a sibling at the same level; without this its leather can draw over the page.
-  paper:SetFrameLevel(parent:GetFrameLevel() + 2)
-  -- Solid fill first: the stationery texture is missing on some clients, which left ink on bare leather.
-  local fill = paper:CreateTexture(nil, "BACKGROUND", nil, -1)
-  fill:SetAllPoints()
-  fill:SetColorTexture(unpack(Theme.PARCHMENT_LIGHT))
-  local bg = paper:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetTexture(Theme.media.parchment)
-  -- Untinted and part-transparent: the grain shows, but the light fill carries the contrast.
-  bg:SetVertexColor(1, 1, 1, 0.55)
-  local scroll = CreateFrame("ScrollFrame", nil, paper)
-  scroll:SetPoint("TOPLEFT", paper, "TOPLEFT", 10, -12)
-  scroll:SetPoint("BOTTOMRIGHT", paper, "BOTTOMRIGHT", -10, 12)
+local function page(parent, x, width)
+  local pane = Theme.panel(parent, "inset")
+  pane:SetSize(width, 480)
+  pane:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -54)
+  pane:SetFrameLevel(parent:GetFrameLevel() + 2)
+  local scroll = CreateFrame("ScrollFrame", nil, pane)
+  scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 6, -10)
+  scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -6, 10)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(self, delta)
     self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScroll() - delta * 30, self:GetVerticalScrollRange())))
   end)
-  paper.scroll = scroll
-  return paper
+  pane.scroll = scroll
+  return pane
 end
 
-local function content(paper)
-  local host = paper.content or CreateFrame("Frame", nil, paper.scroll)
+local function content(pane)
+  local host = pane.content or CreateFrame("Frame", nil, pane.scroll)
   reset(host)
-  host:SetSize(390, 420)
-  paper.scroll:SetScrollChild(host)
-  paper.scroll:SetVerticalScroll(0)
-  paper.content = host
+  host:SetSize(pane:GetWidth() - 12, 460)
+  pane.scroll:SetScrollChild(host)
+  pane.scroll:SetVerticalScroll(0)
+  pane.content = host
   host:Show()
   return host
 end
 
-local function tabs()
-  if frame.tabs then for _, tab in ipairs(frame.tabs) do tab:Hide() end end
-  frame.tabs = {}
+local function sidebar()
+  if frame.sidebar.entries then for _, entry in ipairs(frame.sidebar.entries) do entry:Hide() end end
+  frame.sidebar.entries = {}
   local ordered = {}
   for id, section in pairs(sections) do ordered[#ordered + 1] = { id = id, section = section } end
   table.sort(ordered, function(a, b) return a.section.order < b.section.order end)
-  local x = 32
-  for _, entry in ipairs(ordered) do
-    local tab = CreateFrame("Button", nil, frame)
-    tab:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -38)
-    tab.label = text(tab, entry.section.label:upper(), 0, 11, Theme.GOLD_TEXT)
-    tab.label:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
-    tab.label:SetWidth(0)
-    local width = tab.label:GetStringWidth() + 20
-    tab.label:SetWidth(width)
-    tab:SetSize(width, 25)
-    tab:SetScript("OnClick", function() Book.open(entry.id) end)
-    tab:Show()
-    frame.tabs[#frame.tabs + 1] = tab
-    x = x + width
+  for i, entry in ipairs(ordered) do
+    local button = CreateFrame("Button", nil, frame.sidebar)
+    button.id = entry.id
+    button:SetSize(104, 34)
+    button:SetPoint("TOPLEFT", frame.sidebar, "TOPLEFT", 3, -6 - (i - 1) * 38)
+    button.selected = button:CreateTexture(nil, "BACKGROUND")
+    button.selected:SetAllPoints()
+    button.selected:SetColorTexture(1, 0.82, 0, 0.18)
+    button.selected:SetShown(frame.section == entry.id)
+    button.label = text(button, entry.section.label:gsub("^%l", string.upper), -9, 12, Theme.HEADING)
+    button.label:SetPoint("TOPLEFT", button, "TOPLEFT", 6, -9)
+    button.label:SetWidth(92)
+    Book.highlight(button)
+    button:SetScript("OnClick", function() Book.open(entry.id) end)
+    button:Show()
+    frame.sidebar.entries[#frame.sidebar.entries + 1] = button
   end
 end
 
 function Book.registerSection(id, section)
   sections[id] = section
-  if frame then tabs() end
+  if frame then sidebar() end
 end
 
 function Book.create()
@@ -139,33 +130,21 @@ function Book.create()
   end)
   local cover = Theme.panel(frame, "raised")
   cover:SetAllPoints()
-  local leather = cover:CreateTexture(nil, "ARTWORK")
-  leather:SetAllPoints()
-  leather:SetTexture(Theme.media.leather)
-  leather:SetVertexColor(0.28, 0.17, 0.10)
-  -- Header text lives on the cover: a child frame draws over its parent's regions.
-  text(cover, "Tome of Vengeance", -12, 20, Theme.GOLD_TEXT):SetWidth(856)
-  frame.activeTitle = text(cover, "", -17, 13, Theme.GOLD_TEXT)
-  frame.activeTitle:SetPoint("TOPLEFT", cover, "TOPLEFT", 470, -17)
+  text(cover, "Tome of Vengeance", -15, 20, Theme.HEADING):SetWidth(400)
+  frame.activeTitle = text(cover, "", -19, 13, Theme.HEADING)
+  frame.activeTitle:SetPoint("TOPLEFT", cover, "TOPLEFT", 470, -19)
   frame.activeTitle:SetWidth(340)
-  frame.leftPaper, frame.rightPaper = page(frame, 24), page(frame, 446)
-  -- Blizzard's gold dialog border in place of the panel's flat rim.
-  cover.border:Hide()
-  local rim = CreateFrame("Frame", nil, frame, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  rim:SetPoint("TOPLEFT", frame, "TOPLEFT", -6, 6)
-  rim:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 6, -6)
-  rim:SetFrameLevel(frame:GetFrameLevel() + 3)
-  rim:SetBackdrop({ edgeFile = Theme.media.goldBorder, edgeSize = 32 })
+  frame.activeTitle:SetJustifyH("RIGHT")
+  frame.sidebar = Theme.panel(frame, "inset")
+  frame.sidebar:SetSize(110, 480)
+  frame.sidebar:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -54)
+  frame.leftPaper, frame.rightPaper = page(frame, 132, 230), page(frame, 372, 496)
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
-  close:SetFrameLevel(rim:GetFrameLevel() + 1)
+  close:SetFrameLevel(frame:GetFrameLevel() + 4)
   close:SetScript("OnClick", function() frame:Hide() end)
-  local gutter = cover:CreateTexture(nil, "ARTWORK", nil, 1)
-  gutter:SetColorTexture(0.23, 0.14, 0.07, 1)
-  gutter:SetSize(12, 452)
-  gutter:SetPoint("TOPLEFT", frame, "TOPLEFT", 434, -66)
   table.insert(UISpecialFrames, "TomeOfVengeanceBook")
-  tabs()
+  sidebar()
   frame:Hide()
 end
 
@@ -178,8 +157,9 @@ function Book.open(section, key)
   local def = sections[section]
   def.buildIndex(frame.leftPage, ns.App.db)
   def.buildEntry(frame.rightPage, ns.App.db, key)
-  for _, tab in ipairs(frame.tabs) do
-    tab.label:SetTextColor(unpack(tab.label:GetText() == def.label:upper() and Theme.PARCHMENT_LIGHT or Theme.GOLD))
+  for _, entry in ipairs(frame.sidebar.entries) do
+    entry.selected:SetShown(entry.id == section)
+    entry.label:SetTextColor(unpack(entry.id == section and Theme.TEXT or Theme.HEADING))
   end
   frame:Show()
 end
@@ -211,77 +191,59 @@ end
 Book.display = display
 
 function Book.collection(kind, heading)
+  local W = ns.UI.Widgets
   local section = kind == "race" and "races" or "classes"
   local field = kind == "race" and "raceFile" or "classFile"
+  local icon = kind == "race" and W.raceIcon or W.classIcon
   return {
     label = section, order = kind == "race" and 1 or 2,
     buildIndex = function(host, db)
-      text(host, heading, 0, 20, Theme.BLOOD)
+      local y = W.heading(host, heading, 0)
       local entries = kind == "race" and ns.Roster.races(ns.Compat.expansion(), ns.Compat.isRetail(), db.factionsSeen)
         or ns.Roster.classes(ns.Compat.expansion())
       host.rows = {}
-      for i, entry in ipairs(entries) do
+      for _, entry in ipairs(entries) do
         local key = entry[field]
         local counts = db[section][key]
         local unlocked = counts and counts.unlockedAt ~= nil
-        local row = region(host, "Button")
-        row:SetSize(366, 27)
-        row:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -36 - (i - 1) * 29)
-        row.key = key
-        local color = kind == "class" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[key]
-        color = color and Theme.onParchment({ color.r, color.g, color.b }) or Theme.INK
-        -- Font flags have no italic; faded ink carries the locked look.
-        row.label = text(row, unlocked and display(entry, kind) or "???", -4, 15, unlocked and color or Theme.INK_FADED)
-        row.label:SetWidth(280)
-        row.count = text(row, unlocked and tostring(counts.kills) or "???", -4, 15, not unlocked and Theme.INK_FADED or nil)
-        row.count:SetPoint("TOPLEFT", row, "TOPLEFT", 300, -4)
-        row.count:SetWidth(54)
-        row.count:SetJustifyH("RIGHT")
-        Book.highlight(row)
-        row.icon = nil
-        if kind == "class" then
-          row.label:SetPoint("TOPLEFT", row, "TOPLEFT", 34, -4)
-          row.label:SetWidth(258)
-          local coords = unlocked and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[key]
-          if coords then
-            row.icon = region(row, "Texture")
-            row.icon:SetTexture(Theme.media.classIcons)
-            row.icon:SetTexCoord(unpack(coords))
-            row.icon:SetSize(18, 18)
-            row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 10, -4)
-          end
-        end
-        row:SetScript("OnClick", function() Book.open(section, key) end)
-        row:Show()
+        local row = W.iconRow(host, y, {
+          key = key, icon = unlocked and icon(key), locked = not unlocked,
+          name = unlocked and display(entry, kind) or "???",
+          nameColor = not unlocked and Theme.MUTED or (kind == "class" and W.classColor(key) or Theme.TEXT),
+          value = unlocked and tostring(counts.kills) or "???", valueColor = unlocked and Theme.KILL or Theme.MUTED,
+          onClick = function() Book.open(section, key) end,
+        })
         host.rows[#host.rows + 1] = row
+        y = y - 52
       end
-      host:SetHeight(math.max(420, 40 + #entries * 29))
+      host:SetHeight(math.max(460, -y + 16))
     end,
     buildEntry = function(host, db, key)
       local entry = kind == "race" and ns.Roster.race(key) or ns.Roster.class(key)
       local counts = db[section][key]
       if not entry or not counts or counts.unlockedAt == nil then
-        text(host, "???", 0, 20, Theme.BLOOD)
-        host.prompt = text(host, "Slay one to fill this page.", -42)
+        W.iconRow(host, 0, { name = "???", locked = true })
+        host.prompt = text(host, "Slay one to fill this page.", -60)
         return
       end
-      text(host, display(entry, kind), 0, 20, Theme.BLOOD)
-      host.stats = text(host, "Slain: " .. counts.kills, -38)
-      text(host, "Slain by: " .. counts.deaths, -60)
+      W.iconRow(host, 0, { name = display(entry, kind), icon = icon(key), nameColor = Theme.HEADING })
+      local y = W.tiles(host, -58, {
+        { value = counts.kills, label = "Slain", color = Theme.KILL },
+        { value = counts.deaths, label = "Slain by", color = Theme.DEATH },
+        { value = W.ratio(counts.kills, counts.deaths), label = "K / D" },
+      })
       local count, tier, name = ns.Titles.progress(db, kind, key)
       local bar = region(host, "StatusBar")
-      bar:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -90)
-      bar:SetSize(366, 10)
+      bar:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
+      bar:SetSize(host:GetWidth() - 24, 10)
       bar:SetStatusBarTexture(Theme.media.statusBar)
-      bar:SetStatusBarColor(unpack(Theme.BLOOD))
+      bar:SetStatusBarColor(unpack(Theme.HEADING))
       bar:SetMinMaxValues(0, tier or math.max(1, count))
       bar:SetValue(count)
-      local bg = region(bar, "Texture")
-      bg:SetAllPoints()
-      bg:SetColorTexture(Theme.INK[1], Theme.INK[2], Theme.INK[3], 0.15)
-      text(host, tier and ("Next title at " .. tier .. ": " .. name) or "Every title earned", -110, 14)
-      text(host, "Titles Earned", -150, 16)
-      local y, earned = -177, false
+      W.inset(bar)
+      text(host, tier and ("Next title at " .. tier .. ": " .. name) or "Every title earned", y - 20, 12, Theme.MUTED)
+      y = W.heading(host, "Titles earned", y - 58)
+      local earned = false
       for _, n in ipairs(ns.Data.Titles.TIERS) do
         local id = kind .. ":" .. key .. ":" .. n
         if db.titles[id] ~= nil then
@@ -289,9 +251,8 @@ function Book.collection(kind, heading)
           y, earned = y - 24, true
         end
       end
-      if not earned then text(host, "None yet", y, 14); y = y - 24 end
-      text(host, "Most Slain", y - 16, 16)
-      y = y - 45
+      if not earned then text(host, "None yet", y, 14, Theme.MUTED); y = y - 24 end
+      y = W.heading(host, "Most slain", y - 16)
       local players = {}
       for guid, rec in pairs(db.players) do
         if rec[field] == key and rec.kills > 0 then players[#players + 1] = { guid = guid, rec = rec } end
@@ -302,16 +263,17 @@ function Book.collection(kind, heading)
         if an ~= bn then return an < bn end
         return a.guid < b.guid
       end)
+      host.players = {}
       for i = 1, math.min(5, #players) do
         local rec = players[i].rec
-        text(host, (rec.name or "Unknown") .. (rec.realm and ("-" .. rec.realm) or ""), y, 14):SetWidth(300)
-        local tally = text(host, tostring(rec.kills), y, 14)
-        tally:SetPoint("TOPLEFT", host, "TOPLEFT", 324, y)
-        tally:SetWidth(54)
-        tally:SetJustifyH("RIGHT")
-        y = y - 24
+        host.players[i] = W.iconRow(host, y, {
+          name = (rec.name or "Unknown") .. (rec.realm and ("-" .. rec.realm) or ""),
+          nameColor = W.classColor(rec.classFile), value = tostring(rec.kills), valueColor = Theme.KILL,
+          badge = ns.Nemesis.is(rec, db.settings.nemesisThreshold) and "NEMESIS" or nil,
+        })
+        y = y - 52
       end
-      host:SetHeight(math.max(420, -y + 16))
+      host:SetHeight(math.max(460, -y + 16))
     end,
   }
 end

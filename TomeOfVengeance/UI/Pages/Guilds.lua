@@ -1,62 +1,60 @@
 local _, ns = ...
 
-local Book, Theme = ns.UI.Book, ns.UI.Theme
+local Book, Theme, W = ns.UI.Book, ns.UI.Theme, ns.UI.Widgets
 local Page = {}
 ns.UI.Guilds = Page
 
 function Page.entry(host, db, key)
   local group = ns.Guilds.get(db, key)
   if not group then Book.text(host, "Choose a guild to read its tally.", -42); return end
-  Book.text(host, group.name, 0, 20, Theme.BLOOD)
-  Book.text(host, group.realm, -35)
-  Book.text(host, "Slain: " .. group.kills, -70)
-  Book.text(host, "Slain by: " .. group.deaths, -92)
-  local y = -130
+  W.iconRow(host, 0, { name = group.name, nameColor = Theme.HEADING,
+    sub = group.realm .. " · " .. #group.members .. " members met" })
+  local y = W.tiles(host, -58, {
+    { value = group.kills, label = "You slew", color = Theme.KILL },
+    { value = group.deaths, label = "Slew you", color = Theme.DEATH },
+    { value = W.ratio(group.kills, group.deaths), label = "K / D" },
+  })
+  host.contexts = {}
   for _, kind in ipairs({ "world", "battleground", "arena" }) do
     local counts = group.ctx[kind]
-    Book.text(host, kind:sub(1, 1):upper() .. kind:sub(2) .. ": " .. counts.k .. " / " .. counts.d, y, 14)
-    y = y - 24
+    host.contexts[#host.contexts + 1] = W.iconRow(host, y, {
+      name = kind:sub(1, 1):upper() .. kind:sub(2), value = W.tally(counts.k, counts.d), height = 28,
+    })
+    y = y - 30
   end
-  Book.text(host, "Members met", y - 16, 16)
-  y = y - 45
+  y = W.heading(host, "Members met", y - 16)
+  host.members = {}
   for _, rec in ipairs(group.members) do
-    local label = (rec.name or "Unknown") .. "   " .. rec.kills .. " / " .. rec.deaths
-    if ns.Nemesis.is(rec, db.settings.nemesisThreshold) then
-      local guid = rec.guid
-      local row = Book.region(host, "Button")
-      row:SetSize(366, 24)
-      row:SetPoint("TOPLEFT", host, "TOPLEFT", 0, y)
-      Book.highlight(row)
-      Book.text(row, label, 0, 14)
-      row:SetScript("OnClick", function() Book.open("nemeses", guid) end)
-    else
-      Book.text(host, label, y, 14)
-    end
-    y = y - 26
+    local guid = rec.guid
+    local nemesis = ns.Nemesis.is(rec, db.settings.nemesisThreshold)
+    host.members[#host.members + 1] = W.iconRow(host, y, {
+      name = rec.name or "Unknown", nameColor = W.classColor(rec.classFile), value = W.tally(rec.kills, rec.deaths),
+      badge = nemesis and "NEMESIS" or nil, height = 30,
+      onClick = nemesis and function() Book.open("nemeses", guid) end or nil,
+    })
+    y = y - 32
   end
-  host:SetHeight(math.max(420, -y + 20))
+  host:SetHeight(math.max(460, -y + 20))
 end
 
 Book.registerSection("guilds", {
   label = "guilds", order = 3.5,
   buildIndex = function(host, db)
-    Book.text(host, "Guilds", 0, 20, Theme.BLOOD)
+    local y = W.heading(host, "Guilds", 0)
     host.rows = {}
     local list = ns.Guilds.list(db)
     if #list == 0 then Book.text(host, "No guilded foes recorded yet.", -42) end
-    for i, group in ipairs(list) do
+    for _, group in ipairs(list) do
       local key = group.key
-      local row = Book.region(host, "Button")
-      row:SetSize(366, 54)
-      row:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -38 - (i - 1) * 58)
-      row.key = key
-      Book.highlight(row)
-      Book.text(row, group.name .. "   " .. group.kills .. " / " .. group.deaths, 0)
-      Book.text(row, group.realm .. " · " .. #group.members .. " met", -25, 12)
-      row:SetScript("OnClick", function() Book.open("guilds", key) end)
-      host.rows[#host.rows + 1] = row
+      host.rows[#host.rows + 1] = W.iconRow(host, y, {
+        key = key, name = group.name, nameColor = Theme.HEADING,
+        icon = { texture = "Interface\\Icons\\INV_BannerPVP_01" },
+        sub = group.realm .. " · " .. #group.members .. " met", value = W.tally(group.kills, group.deaths),
+        onClick = function() Book.open("guilds", key) end,
+      })
+      y = y - 56
     end
-    host:SetHeight(math.max(420, 42 + #list * 58))
+    host:SetHeight(math.max(460, -y + 20))
   end,
   buildEntry = Page.entry,
 })

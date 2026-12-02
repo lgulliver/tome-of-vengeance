@@ -23,5 +23,5 @@ read_globals = {
   "Settings", "Minimap", "GameTooltip", "GetCursorPosition", "date",
   "UIParent", "GameFontNormal", "CreateFont", "_G",
   "QuestTitleFont", "BackdropTemplateMixin", "CLASS_ICON_TCOORDS",
-  "GetPVPSessionStats",
+  "GetPVPSessionStats", "C_Texture", "RACE_ICON_TCOORDS",
 }

@@ -1,15 +1,17 @@
 # Tome of Vengeance
 
-Remember every enemy player you've slain and every foe who slew you, in an open-book PvP journal.
+Remember every enemy player you've slain and every foe who slew you, in a PvP journal.
 
 ## Features
+
+- Blizzard-style dark panels with a section sidebar, race and class icons, and clear stat tiles.
 
 - Account-wide enemy history with per-character, world, battleground and arena counts.
 - Race and class pages that unlock as you slay foes.
 - Milestone titles, unlock toasts and built-in WoW sounds.
 - Nemesis alerts and a recent encounters ledger.
 - Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
-- Parchment pages, a movable book, minimap launcher and settings inside the Tome.
+- Movable Tome window, minimap launcher and settings inside the Tome.
 
 ## Screenshots
 

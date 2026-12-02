@@ -1,6 +1,6 @@
 local _, ns = ...
 
-local Book, Theme = ns.UI.Book, ns.UI.Theme
+local Book, Theme, W = ns.UI.Book, ns.UI.Theme, ns.UI.Widgets
 local Page = {}
 ns.UI.Nemeses = Page
 
@@ -14,57 +14,58 @@ end
 function Page.entry(host, db, guid)
   local rec = db.players[guid]
   if not rec then Book.text(host, "Choose a foe to read their story.", -42); return end
-  Book.text(host, rec.name or "Unknown", 0, 20, Theme.BLOOD)
-  Book.text(host, rec.realm or "Unknown realm", -35)
-  Book.text(host, identity(rec), -62)
-  local y = -90
-  if rec.level then Book.text(host, "Level " .. rec.level, y); y = y - 27 end
-  if rec.guild then Book.text(host, rec.guild, y); y = y - 27 end
-  Book.text(host, "Slain: " .. rec.kills, y)
-  Book.text(host, "Slain by: " .. rec.deaths, y - 22)
-  y = y - 60
+  host.header = W.iconRow(host, 0, {
+    name = rec.name or "Unknown", nameColor = W.classColor(rec.classFile), icon = W.classIcon(rec.classFile),
+    sub = identity(rec) .. (rec.level and (" · Level " .. rec.level) or "") .. " · "
+      .. (rec.guild or "No guild") .. " · " .. (rec.realm or "Unknown realm"),
+    subHeight = 54, height = 88,
+    badge = ns.Nemesis.is(rec, db.settings.nemesisThreshold) and "NEMESIS" or nil,
+  })
+  local y = W.tiles(host, -96, {
+    { value = rec.kills, label = "You slew", color = Theme.KILL },
+    { value = rec.deaths, label = "Slew you", color = Theme.DEATH },
+    { value = math.max(rec.deaths - rec.kills, 0), label = "Still owed" },
+  })
+  y = W.heading(host, "Where", y)
+  for _, kind in ipairs({ "world", "battleground", "arena" }) do
+    local counts = rec.ctx and rec.ctx[kind] or { k = 0, d = 0 }
+    y = W.kv(host, y, kind:sub(1, 1):upper() .. kind:sub(2), W.tally(counts.k, counts.d), counts.k + counts.d == 0)
+  end
+  y = W.heading(host, "Met", y - 12)
   for _, field in ipairs({ "first", "last" }) do
     local met = rec[field]
     local stamp = met and met.t and date("%Y-%m-%d %H:%M", met.t) or "Unknown"
     Book.text(host, (field == "first" and "First met: " or "Last met: ") .. stamp, y, 14)
-    Book.text(host, met and met.zone or "Unknown zone", y - 21, 14)
+    Book.text(host, met and met.zone or "Unknown zone", y - 21, 12, Theme.MUTED)
     y = y - 49
-  end
-  for _, kind in ipairs({ "world", "battleground", "arena" }) do
-    local counts = rec.ctx[kind]
-    Book.text(host, kind:sub(1, 1):upper() .. kind:sub(2) .. ": " .. counts.k .. " / " .. counts.d, y, 14)
-    y = y - 24
   end
   for i = #db.ledger, 1, -1 do
     local event = db.ledger[i]
     if event.guid == guid then
-      if event.kind == "kill" then Book.text(host, "Avenged", y - 12, 16, Theme.BLOOD); y = y - 36 end
+      if event.kind == "kill" then Book.text(host, "Avenged", y - 12, 16, Theme.KILL); y = y - 36 end
       break
     end
   end
-  host:SetHeight(math.max(420, -y + 20))
+  host:SetHeight(math.max(460, -y + 20))
 end
 
 Book.registerSection("nemeses", {
   label = "nemeses", order = 3,
   buildIndex = function(host, db)
-    Book.text(host, "Nemeses", 0, 20, Theme.BLOOD)
+    local y = W.heading(host, "Nemeses", 0)
     host.rows = {}
     local list = ns.Nemesis.list(db)
     if #list == 0 then Book.text(host, "No one has bested you thrice. Yet.", -42) end
-    for i, rec in ipairs(list) do
+    for _, rec in ipairs(list) do
       local guid = rec.guid
-      local row = Book.region(host, "Button")
-      row:SetSize(366, 54)
-      row:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -38 - (i - 1) * 58)
-      row.key = guid
-      Book.highlight(row)
-      Book.text(row, (rec.name or "Unknown") .. "   " .. rec.kills .. " / " .. rec.deaths, 0)
-      Book.text(row, identity(rec), -25, 12)
-      row:SetScript("OnClick", function() Book.open("nemeses", guid) end)
-      host.rows[#host.rows + 1] = row
+      host.rows[#host.rows + 1] = W.iconRow(host, y, {
+        key = guid, name = rec.name or "Unknown", nameColor = W.classColor(rec.classFile),
+        icon = W.classIcon(rec.classFile), sub = identity(rec) .. (rec.level and (" · " .. rec.level) or ""),
+        value = W.tally(rec.kills, rec.deaths), onClick = function() Book.open("nemeses", guid) end,
+      })
+      y = y - 56
     end
-    host:SetHeight(math.max(420, 42 + #list * 58))
+    host:SetHeight(math.max(460, -y + 20))
   end,
   buildEntry = Page.entry,
 })

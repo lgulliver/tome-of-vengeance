@@ -29,7 +29,7 @@ local function build()
   header:SetPoint("TOP", f, "TOP", 0, -14)
   header:SetWidth(W - 24)
   header:SetJustifyH("CENTER")
-  header:SetTextColor(Theme.PARCHMENT_DARK[1], Theme.PARCHMENT_DARK[2], Theme.PARCHMENT_DARK[3], 1)
+  header:SetTextColor(Theme.MUTED[1], Theme.MUTED[2], Theme.MUTED[3], 1)
 
   title = panel:CreateFontString(nil, "OVERLAY")
   title:SetFontObject(Theme.font(18, true))
@@ -42,7 +42,7 @@ local function build()
   reason:SetPoint("TOP", title, "BOTTOM", 0, -4)
   reason:SetWidth(W - 24)
   reason:SetJustifyH("CENTER")
-  reason:SetTextColor(Theme.PARCHMENT_LIGHT[1], Theme.PARCHMENT_LIGHT[2], Theme.PARCHMENT_LIGHT[3], 1)
+  reason:SetTextColor(Theme.TEXT[1], Theme.TEXT[2], Theme.TEXT[3], 1)
 
   f:SetScript("OnUpdate", function(self, dt)
     local remaining = dt

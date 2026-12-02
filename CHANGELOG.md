@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Redesigned the Tome with Blizzard-style panels, a section sidebar, icons and stat tiles
+
 - Added Guilds page ranking enemy guilds
 
 ## 0.1.3

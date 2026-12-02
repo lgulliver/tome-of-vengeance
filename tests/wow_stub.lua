@@ -11,6 +11,7 @@ env.Settings = {
 }
 env.UISpecialFrames = {}
 env.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+env.C_Texture = { GetAtlasInfo = function(atlas) return atlas == "raceicon-gnome-male" and {} or nil end }
 env.CLASS_ICON_TCOORDS = { MAGE = { 0.25, 0.49609375, 0, 0.25 } }
 
 local clock = 100
@@ -197,7 +198,8 @@ methods.CreateTexture = function(self, name)
   t.GetVertexColor = function(self_)
     return self_._vertex[1], self_._vertex[2], self_._vertex[3], self_._vertex[4]
   end
-  t.SetTexCoord = function() end
+  t.SetTexCoord = function(self_, ...) self_._coords = { ... } end
+  t.SetAtlas = function(self_, atlas) self_._atlas = atlas end
   return t
 end
 
@@ -218,6 +220,7 @@ methods.CreateFontString = function(self, name, layer, template)
   fs.SetFontObject = function(self_, obj) self_._fontObject = obj end
   fs.GetFontObject = function(self_) return self_._fontObject end
   fs.SetJustifyH = function(self_, j) self_._justify = j end
+  fs.SetWordWrap = function(self_, value) self_._wordWrap = value end
   fs.GetStringWidth = function(self_) return #(self_._text or "") * 6 end
   return fs
 end
