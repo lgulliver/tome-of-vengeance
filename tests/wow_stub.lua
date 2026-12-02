@@ -31,6 +31,8 @@ local mt = {
   __index = function(t, k)
     local m = methods[k]
     if m then return m end
+    if ({ SetupMenu = true, Init = true, RegisterCallback = true, SetDefaultText = true,
+      Low = true, High = true, Text = true, Slider = true, ScrollBar = true, SetScrollPercentage = true, SetVisibleExtentPercentage = true, SetPanExtentPercentage = true })[k] then return nil end
     if type(k) == "string" and k:find("^[A-Z]") then return noop end
     return nil
   end,
@@ -98,6 +100,8 @@ local function runScript(self, name, ...)
   end
 end
 
+env.runScript = runScript
+
 methods.StartMoving = function(self) self._moving = true end
 methods.StopMovingOrSizing = function(self) self._moving = false end
 methods.SetScript = function(self, name, fn) self._scripts[name] = fn end
@@ -158,7 +162,10 @@ end
 methods.GetName = function(self) return self._name end
 methods.GetPoint = function(self, i) return unpack(self._points[i or 1]) end
 methods.SetScrollChild = function(self, child) self._scrollChild = child end
-methods.SetVerticalScroll = function(self, value) self._scroll = value end
+methods.SetVerticalScroll = function(self, value)
+  self._scroll = value
+  runScript(self, "OnVerticalScroll", value)
+end
 methods.GetVerticalScroll = function(self) return self._scroll or 0 end
 methods.GetVerticalScrollRange = function(self) return math.max(0, self._scrollChild:GetHeight() - 420) end
 methods.SetEnabled = function(self, value) self._enabled = value end
@@ -171,6 +178,7 @@ end
 methods.SetChecked = function(self, value) self._checked = value end
 methods.GetChecked = function(self) return self._checked end
 methods.SetMinMaxValues = function(self, low, high) self._min, self._max = low, high end
+methods.SetValueStep = function(self, step) self._step = step end
 methods.SetValue = function(self, value)
   self._value = value
   runScript(self, "OnValueChanged", value)
@@ -235,10 +243,77 @@ methods.CreateFontString = function(self, name, layer, template)
   return fs
 end
 
+env.templates = { UIPanelButtonTemplate = true, UICheckButtonTemplate = true,
+  UIPanelCloseButton = true, UIPanelScrollFrameTemplate = true, UIDropDownMenuTemplate = true,
+  OptionsSliderTemplate = true, HorizontalSliderTemplate = true }
+env.C_XMLUtil = { GetTemplateInfo = function(template) return env.templates[template] and {} or nil end }
+env.UIDropDownMenu_Initialize = function(frame, initialize) frame._initialize = initialize end
+env.UIDropDownMenu_AddButton = function(info) table.insert(env.menuOwner._items, info) end
+env.UIDropDownMenu_SetSelectedValue = function(frame, value) frame._selectedValue = value end
+env.UIDropDownMenu_SetText = function(frame, value) frame._text = value end
+env.UIDropDownMenu_SetWidth = function(frame, value)
+  frame._menuWidth = value
+  frame:SetWidth(value + 50)
+end
+env.openMenu = function(frame)
+  frame._items = {}
+  if frame._generator then
+    frame._generator(frame, { CreateRadio = function(_, label, selected, choose)
+      table.insert(frame._items, { text = label, checked = selected(), func = choose })
+    end })
+  elseif frame._initialize then
+    env.menuOwner = frame
+    frame._initialize(frame, 1)
+    env.menuOwner = nil
+  end
+  return frame._items
+end
+env.modernControls = function()
+  for _, template in ipairs({ "MinimalScrollBar", "WowStyle1DropdownTemplate", "MinimalSliderWithSteppersTemplate" }) do
+    env.templates[template] = true
+  end
+  env.MenuUtil = { CreateRadio = noop }
+  env.ScrollUtil = { InitScrollFrameWithScrollBar = function(scroll, bar)
+    scroll:SetScript("OnVerticalScroll", function(_, offset)
+      bar._percentage = offset / math.max(1, scroll:GetVerticalScrollRange())
+    end)
+    bar.ScrollTo = function(_, percent) scroll:SetVerticalScroll(percent * scroll:GetVerticalScrollRange()) end
+  end }
+end
+
 env.CreateFrame = function(kind, name, parent, template)
+  assert(not template or env.templates[template], "Unknown template: " .. tostring(template))
   local f = newObject(kind or "Frame", parent or UIParent)
   f._template = template
   f._name = name
+  if template == "UIPanelScrollFrameTemplate" then
+    f.ScrollBar = newObject("Slider", f)
+    f.ScrollBar:SetScript("OnValueChanged", function(_, value) f:SetVerticalScroll(value) end)
+  elseif template == "WowStyle1DropdownTemplate" then
+    f.SetupMenu = function(self, generator)
+      self._generator = generator
+      env.openMenu(self)
+    end
+    f.SetDefaultText = function(self, value) self._text = value end
+  elseif template == "MinimalSliderWithSteppersTemplate" then
+    f.Slider = newObject("Slider", f)
+    f.Back, f.Forward = newObject("Button", f), newObject("Button", f)
+    local function step(direction)
+      local slider = f.Slider
+      slider:SetValue(math.max(slider._min, math.min(slider._max, slider:GetValue() + direction * slider._step)))
+    end
+    f.Back:SetScript("OnClick", function() step(-1) end)
+    f.Forward:SetScript("OnClick", function() step(1) end)
+    f.Init = function(self, value, low, high, steps)
+      self.Slider:SetMinMaxValues(low, high)
+      self.Slider._step = (high - low) / steps
+      self.Slider:SetValue(value)
+    end
+    f.RegisterCallback = function(self, event, callback, owner)
+      self._callbackCount = (self._callbackCount or 0) + 1
+      self.Slider:SetScript("OnValueChanged", function(_, value) callback(owner, value) end)
+    end
+  end
   -- Preserve the field names used by the older minimal stub.
   f.events = f._events
   f.scripts = f._scripts

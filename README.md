@@ -54,6 +54,8 @@ Gather guildmates in one home party or raid. A guildmate who leads the group (or
 
 Each member broadcasts their own running kills and deaths, using the same recording rules as personal tracking. The Tome shows totals, duration, MVP and the full leaderboard; the floating board shows the top five plus your row. Drag it to save its position when unlocked. Its close button hides it for the current outing; a new outing shows it again. “Show outing board” in settings controls automatic display. Start/Stop sits at the top right of the Tome's outing detail pane; the list pane shows the current or last outing summary. MVP stays “—” until someone records a kill.
 
+The Tome panes show Blizzard scrollbars when content overflows and support the mouse wheel. Settings uses Blizzard checkboxes, sliders and sound dropdowns, with a Play button beside each sound. Controls select modern or legacy Blizzard templates by availability, falling back to wheel scrolling, sound cycling and textured controls when unavailable. Erase the Tome still asks for confirmation.
+
 The dark Settings page includes saved floating-board preferences, applied immediately:
 
 - Background opacity: 20–100%, default 90%. Text remains fully opaque.

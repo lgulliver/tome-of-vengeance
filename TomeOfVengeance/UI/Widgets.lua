@@ -23,6 +23,140 @@ function W.inset(host)
   return fill
 end
 
+function W.button(host, label, y, click)
+  local control, template = ns.UI.Book.control(host, "Button", { "UIPanelButtonTemplate" })
+  control:SetSize(host:GetWidth() - 24, 28)
+  control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
+  if not template then W.inset(control); ns.UI.Book.highlight(control) end
+  control.label = text(control, label, -7, 13, Theme.HEADING)
+  control.label:ClearAllPoints()
+  control.label:SetPoint("TOPLEFT", control, "TOPLEFT", 0, -7)
+  control.label:SetWidth(control:GetWidth())
+  control.label:SetJustifyH("CENTER")
+  control:SetScript("OnClick", click)
+  return control
+end
+
+function W.checkbox(host)
+  local control, template = ns.UI.Book.control(host, "CheckButton", { "UICheckButtonTemplate" })
+  if not template then
+    control:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+    control:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  end
+  return control
+end
+
+-- Return the actual Slider so callers retain native SetValue/OnValueChanged semantics.
+function W.slider(host, value, low, high, changed)
+  local wrapper = ns.UI.Book.tryRegion(host, "Frame", "MinimalSliderWithSteppersTemplate")
+  if wrapper then
+    local inner = wrapper.Slider
+    if type(wrapper.Init) == "function" and type(wrapper.RegisterCallback) == "function" and inner then
+      wrapper.changed = nil
+      local ok = pcall(function()
+        wrapper:Init(value, low, high, high - low)
+        if not wrapper.wired then
+          wrapper:RegisterCallback("OnValueChanged", function(_, nextValue)
+            if wrapper.changed then wrapper.changed(inner, nextValue) end
+          end, wrapper)
+          wrapper.wired = true
+        end
+      end)
+      if ok then
+        wrapper.changed = changed
+        return inner, wrapper
+      end
+    end
+    wrapper:Hide()
+  end
+  local slider, template = ns.UI.Book.control(host, "Slider", { "OptionsSliderTemplate", "HorizontalSliderTemplate" })
+  slider:SetOrientation("HORIZONTAL")
+  slider:SetMinMaxValues(low, high)
+  slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  if not template then
+    slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    local track = region(slider, "Texture")
+    track:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    track:SetSize(host:GetWidth() - 40, 4)
+    track:SetColorTexture(unpack(Theme.EDGE))
+  end
+  -- OptionsSlider's built-in labels vary across clients; the page supplies its own.
+  for _, key in ipairs({ "Low", "High", "Text" }) do
+    if slider[key] then slider[key]:Hide() end
+  end
+  slider:SetScript("OnValueChanged", nil)
+  slider:SetValue(value)
+  slider:SetScript("OnValueChanged", changed)
+  return slider, slider
+end
+
+function W.soundPicker(host, kind, y)
+  local list = ns.Data.Sounds.LIST[kind]
+  local function selected() return ns.Data.Sounds.forKind(kind, ns.App.db.settings) end
+  local function choose(key) ns.App.db.settings.sounds[kind] = key end
+  local control
+  if MenuUtil and type(MenuUtil.CreateRadio) == "function" then
+    control = ns.UI.Book.tryRegion(host, "DropdownButton", "WowStyle1DropdownTemplate")
+    if control then
+      if type(control.SetupMenu) == "function" and type(control.SetDefaultText) == "function" then
+        local menuReady = true
+        local ok = pcall(function()
+          control:SetupMenu(function(_, root)
+            if type(root.CreateRadio) ~= "function" then menuReady = false; return end
+            for _, entry in ipairs(list) do
+              root:CreateRadio(entry.label, function() return selected() == entry.key end,
+                function() choose(entry.key) end)
+            end
+          end)
+        end)
+        if not ok or not menuReady then control:Hide(); control = nil end
+      else control:Hide(); control = nil end
+    end
+  end
+  if not control and type(UIDropDownMenu_Initialize) == "function" and type(UIDropDownMenu_AddButton) == "function"
+    and type(UIDropDownMenu_SetSelectedValue) == "function" and type(UIDropDownMenu_SetText) == "function" then
+    control = ns.UI.Book.tryRegion(host, "Frame", "UIDropDownMenuTemplate")
+    if control then
+      UIDropDownMenu_Initialize(control, function(_, level)
+        for _, entry in ipairs(list) do
+          UIDropDownMenu_AddButton({ text = entry.label, value = entry.key, checked = selected() == entry.key,
+            func = function()
+              choose(entry.key)
+              UIDropDownMenu_SetSelectedValue(control, entry.key)
+              UIDropDownMenu_SetText(control, entry.label)
+            end }, level)
+        end
+      end)
+      UIDropDownMenu_SetSelectedValue(control, selected())
+    end
+  end
+  if not control then
+    control = W.button(host, "", y, function()
+      local index = 1
+      for i, entry in ipairs(list) do if selected() == entry.key then index = i end end
+      local entry = list[index % #list + 1]
+      choose(entry.key)
+      control.label:SetText(entry.label .. " ›")
+    end)
+  end
+  control:SetSize(host:GetWidth() - 114, 28)
+  control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
+  for _, entry in ipairs(list) do
+    if entry.key == selected() then
+      if control.label then
+        control.label:SetText(entry.label .. " ›")
+        control.label:SetWidth(control:GetWidth())
+      elseif control.SetDefaultText then control:SetDefaultText(entry.label)
+      else UIDropDownMenu_SetText(control, entry.label) end
+    end
+  end
+  if not control.SetupMenu and not control.label and type(UIDropDownMenu_SetWidth) == "function" then
+    UIDropDownMenu_SetWidth(control, control:GetWidth() - 50)
+  end
+  return control
+end
+
 function W.heading(host, value, y)
   text(host, value:upper(), y, 12, Theme.HEADING)
   local line = region(host, "Texture")

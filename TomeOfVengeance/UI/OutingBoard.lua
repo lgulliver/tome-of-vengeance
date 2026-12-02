@@ -23,16 +23,7 @@ function Board.summary(state)
 end
 
 function Board.button(host, label, y, click)
-  -- Blizzard's red panel button; the gold label sits over its empty text slot.
-  local button = Book.region(host, "Button", "UIPanelButtonTemplate")
-  button:SetSize(host:GetWidth() - 24, 28)
-  button:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y)
-  button.label = Book.text(button, label, -7, 13, Theme.HEADING)
-  button.label:SetPoint("TOPLEFT", button, "TOPLEFT", 0, -7)
-  button.label:SetWidth(button:GetWidth())
-  button.label:SetJustifyH("CENTER")
-  button:SetScript("OnClick", click)
-  return button
+  return ns.UI.Widgets.button(host, label, y, click)
 end
 
 function Board.enabled(button, enabled)
@@ -89,7 +80,8 @@ local function create()
   end)
   Book.text(frame, "Guild Outing", -12, 16, Theme.HEADING):SetWidth(230)
   frame.duration = Book.text(frame, "", -36, 12, Theme.MUTED)
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.close = Book.control(frame, "Button", { "UIPanelCloseButton", "UIPanelButtonTemplate" })
+  if frame.close.SetText then frame.close:SetText("X") end
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
   frame.close:SetScript("OnClick", function()
     ns.App.db.settings.outingBoard.shown = false

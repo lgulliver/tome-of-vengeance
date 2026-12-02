@@ -60,18 +60,81 @@ function Book.highlight(row)
 end
 Book.region = region
 
+-- XML templates are not globals. Query the registry when available; older clients
+-- need a protected creation attempt. Cache failures rather than retrying on rebuild.
+local unavailable = {}
+function Book.tryRegion(parent, kind, template)
+  local key = kind .. ":" .. template
+  if unavailable[key] then return end
+  if C_XMLUtil and type(C_XMLUtil.GetTemplateInfo) == "function" then
+    local ok, info = pcall(C_XMLUtil.GetTemplateInfo, template)
+    if not ok or not info then unavailable[key] = true; return end
+  end
+  local ok, child = pcall(region, parent, kind, template)
+  if ok then return child end
+  unavailable[key] = true
+end
+
+function Book.control(parent, kind, templates)
+  for _, template in ipairs(templates) do
+    local child = Book.tryRegion(parent, kind, template)
+    if child then return child, template end
+  end
+  return region(parent, kind)
+end
+
 local function page(parent, x, width)
   local pane = Theme.panel(parent, "inset")
   pane:SetSize(width, 480)
   pane:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -54)
   pane:SetFrameLevel(parent:GetFrameLevel() + 2)
-  local scroll = CreateFrame("ScrollFrame", nil, pane)
+  local scroll, bar
+  if ScrollUtil and type(ScrollUtil.InitScrollFrameWithScrollBar) == "function" then
+    bar = Book.tryRegion(pane, "EventFrame", "MinimalScrollBar")
+    if bar then
+      scroll = CreateFrame("ScrollFrame", nil, pane)
+      if not pcall(ScrollUtil.InitScrollFrameWithScrollBar, scroll, bar) then
+        scroll:Hide()
+        bar:Hide()
+        scroll, bar = nil, nil
+      end
+    end
+  end
+  if not scroll then
+    scroll = Book.tryRegion(pane, "ScrollFrame", "UIPanelScrollFrameTemplate")
+    if scroll then bar = scroll.ScrollBar end
+  end
+  scroll = scroll or CreateFrame("ScrollFrame", nil, pane)
+  scroll.bar = bar
   scroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 6, -10)
-  scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -6, 10)
+  scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", bar and -26 or -6, 10)
+  if bar then
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, -12)
+    bar:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -8, 12)
+  end
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(self, delta)
     self:SetVerticalScroll(math.max(0, math.min(self:GetVerticalScroll() - delta * 30, self:GetVerticalScrollRange())))
   end)
+  if bar and bar.SetValue then
+    scroll:HookScript("OnVerticalScroll", function(self, offset)
+      if bar:GetValue() ~= offset then bar:SetValue(offset) end
+    end)
+  end
+  local function update()
+    local range = scroll:GetVerticalScrollRange()
+    scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScroll(), range)))
+    if bar then
+      bar:SetShown(range > 0)
+      -- The classic template may hide only its thumb by default.
+      if bar.SetMinMaxValues then bar:SetMinMaxValues(0, range) end
+      if bar.SetValue then bar:SetValue(scroll:GetVerticalScroll()) end
+    end
+  end
+  scroll:HookScript("OnScrollRangeChanged", update)
+  scroll:HookScript("OnSizeChanged", update)
+  pane.updateScroll = update
   pane.scroll = scroll
   return pane
 end
@@ -79,7 +142,7 @@ end
 local function content(pane)
   local host = pane.content or CreateFrame("Frame", nil, pane.scroll)
   reset(host)
-  host:SetSize(pane:GetWidth() - 12, 460)
+  host:SetSize(pane:GetWidth() - (pane.scroll.bar and 32 or 12), 460)
   pane.scroll:SetScrollChild(host)
   pane.scroll:SetVerticalScroll(0)
   pane.content = host
@@ -145,7 +208,8 @@ function Book.create()
   frame.sidebar:SetSize(110, 480)
   frame.sidebar:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -54)
   frame.leftPaper, frame.rightPaper = page(frame, 132, 230), page(frame, 372, 496)
-  local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  local close = Book.control(frame, "Button", { "UIPanelCloseButton", "UIPanelButtonTemplate" })
+  if close.SetText then close:SetText("X") end
   close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
   close:SetFrameLevel(frame:GetFrameLevel() + 4)
   close:SetScript("OnClick", function() frame:Hide() end)
@@ -168,6 +232,8 @@ function Book.open(section, key)
     entry.label:SetTextColor(unpack(entry.id == section and Theme.TEXT or Theme.HEADING))
   end
   frame:Show()
+  frame.leftPaper.updateScroll()
+  frame.rightPaper.updateScroll()
 end
 
 function Book.refresh(section)

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use Blizzard scrollbars on both Tome panes, sound dropdowns, checkboxes, sliders with steppers and red action buttons while keeping the dark panels. Feature-detect templates and APIs, with legacy controls and wheel/cycle/texture fallbacks; preserve live settings and reset confirmation.
+- Exercise controls under modern and legacy APIs for Retail, Forever, Era, BC Anniversary and Mists, including missing templates/methods/dependencies and stable pooled rebuilds.
+
 - Hide local and unknown realms in guild/player details, collection names, ledger and outing displays without changing stored identities or guild grouping.
 - Move the outing Start/Stop action into the detail header, use matching LIVE/FINAL/NEMESIS pills, compact the outing summary and rows, keep stat labels on one line, and show no MVP until someone has a kill.
 - Add minimap right-click access to Outing or the active floating board, with guild/personal tallies and click hints in the tooltip.

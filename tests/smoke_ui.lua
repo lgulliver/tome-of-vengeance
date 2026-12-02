@@ -322,7 +322,7 @@ for _, retail in ipairs({ true, false }) do
     local label = book.leftPage.controls[key].label
     check(label and label:GetWidth() <= book.leftPage:GetWidth() - 56, "checkbox label fits pane")
   end
-  check(book.rightPage.erase.fill and book.rightPage.erase.fill._color[1] == ns.UI.Theme.INSET[1], "settings dark button inset")
+  check(book.rightPage.erase._template == "UIPanelButtonTemplate", "settings red Blizzard button")
   book.leftPage.controls.minimap:Click()
   check(not db.settings.minimap and not ns.UI.Minimap.button:IsShown(), "minimap setting hides button")
   book.leftPage.controls.alerts:Click()
@@ -335,8 +335,8 @@ for _, retail in ipairs({ true, false }) do
   check(#book.leftPage.rows == 0 and contains(book.leftPage, "No one has bested you thrice. Yet."), "threshold removes nemesis")
   Book.open("settings")
   local oldSound = db.settings.sounds.unlock
-  book.rightPage.sounds.unlock.select:Click()
-  check(db.settings.sounds.unlock ~= oldSound, "sound cycles shortlist")
+  env.openMenu(book.rightPage.sounds.unlock.select)[2].func()
+  check(db.settings.sounds.unlock ~= oldSound, "sound dropdown selects shortlist")
   book.rightPage.sounds.unlock.play:Click()
   check(sounds[#sounds] == db.settings.sounds.unlock, "preview uses selected sound even muted")
   local warmed = #env.frames
@@ -864,4 +864,179 @@ do
   print("PASS smoke Realm display and compact text")
 end
 
-print("12 smoke profiles passed, 0 failed")
+local controlCases = {}
+for _, family in ipairs({ { "Retail", 1, 11 }, { "Forever", 1, 0 }, { "Era", 2, 0 },
+  { "BC Anniversary", 5, 1 }, { "Mists", 14, 4 } }) do
+  for _, path in ipairs({ "modern", "legacy" }) do
+    controlCases[#controlCases + 1] = { name = family[1] .. " " .. path, path = path, family = family }
+  end
+end
+for _, path in ipairs({ "horizontal", "bare", "partial", "no-introspection", "missing-template", "missing-methods", "broken-init" }) do
+  controlCases[#controlCases + 1] = { name = path, path = path }
+end
+for _, case in ipairs(controlCases) do
+  local profile = case.path
+  local env = dofile("tests/wow_stub.lua")
+  if case.family then
+    env.WOW_PROJECT_ID = case.family[2]
+    env.GetClientDisplayExpansionLevel = function() return case.family[3] end
+    if case.family[1] == "Forever" then env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor } end
+  end
+  if profile == "modern" or profile == "partial" or profile == "missing-template"
+    or profile == "missing-methods" or profile == "broken-init" then env.modernControls() end
+  if profile == "missing-template" then
+    env.templates.MinimalScrollBar, env.templates.WowStyle1DropdownTemplate = nil, nil
+    env.templates.MinimalSliderWithSteppersTemplate = nil
+  elseif profile == "missing-methods" or profile == "broken-init" then
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, name, parent, template)
+      local frame = create(kind, name, parent, template)
+      for _, method in ipairs({ "SetupMenu", "Init" }) do
+        if rawget(frame, method) then
+          frame[method] = profile == "broken-init" and function() error("Unavailable dependency") end or nil
+        end
+      end
+      return frame
+    end
+    env.ScrollUtil.InitScrollFrameWithScrollBar = profile == "broken-init" and function() error("Unavailable dependency") end or nil
+  end
+  if profile == "partial" then
+    env.ScrollUtil, env.MenuUtil = {}, nil
+  elseif profile == "horizontal" then
+    env.templates.OptionsSliderTemplate = nil
+  elseif profile == "bare" then
+    env.templates = {}
+    env.ScrollUtil, env.MenuUtil = nil, nil
+    env.UIDropDownMenu_Initialize, env.UIDropDownMenu_AddButton = nil, nil
+    env.UIDropDownMenu_SetSelectedValue, env.UIDropDownMenu_SetText = nil, nil
+  elseif profile == "no-introspection" then
+    env.C_XMLUtil = nil
+  end
+  local ns = loadAddon(env)
+  ns.UI.Book.open("settings")
+  local book, db = env.TomeOfVengeanceBook, ns.App.db
+  local bare, modern = profile == "bare", profile == "modern"
+  for _, pane in ipairs({ book.leftPaper, book.rightPaper }) do
+    local scroll = pane.scroll
+    check((scroll.bar ~= nil) == not bare, profile .. " scrollbar exists")
+    if scroll.bar then
+      check(scroll.bar._template == (modern and "MinimalScrollBar" or nil) or
+        scroll._template == "UIPanelScrollFrameTemplate", profile .. " scrollbar template")
+      pane.content:SetHeight(1000)
+      env.runScript(scroll, "OnScrollRangeChanged", 0, scroll:GetVerticalScrollRange())
+      check(scroll.bar:IsShown(), profile .. " long content shows scrollbar")
+      if modern then scroll.bar:ScrollTo(0.5) else scroll.bar:SetValue(100) end
+      check(scroll:GetVerticalScroll() > 0, profile .. " scrollbar moves content")
+      pane.content:SetHeight(100)
+      env.runScript(scroll, "OnScrollRangeChanged", 0, 0)
+      check(not scroll.bar:IsShown() and scroll:GetVerticalScroll() == 0, profile .. " fitting content hides scrollbar")
+    end
+    pane.content:SetHeight(1000)
+    scroll:GetScript("OnMouseWheel")(scroll, -2)
+    check(scroll:GetVerticalScroll() == 60, profile .. " wheel scroll works")
+  end
+  for _, key in ipairs({ "alerts", "sound", "minimap", "outingBoardEnabled", "outingSummary" }) do
+    local control = book.leftPage.controls[key]
+    check(control._template == (not bare and "UICheckButtonTemplate" or nil), profile .. " checkbox template")
+    local old = db.settings[key]
+    control:Click()
+    check(db.settings[key] ~= old, profile .. " checkbox saves " .. key)
+  end
+  for _, key in ipairs({ "outingBoardLocked", "outingBoardOnlyActive" }) do
+    local control = book.rightPage.controls[key]
+    check(control._template == (not bare and "UICheckButtonTemplate" or nil), profile .. " board checkbox template")
+    local old = db.settings[key]
+    control:Click()
+    check(db.settings[key] ~= old, profile .. " board checkbox saves")
+  end
+  for _, test in ipairs({ { book.leftPage.controls.threshold, "nemesisThreshold", 6, 2, 10 },
+    { book.rightPage.controls.outingBoardOpacity, "outingBoardOpacity", 35, 20, 100 },
+    { book.rightPage.controls.outingBoardScale, "outingBoardScale", 120, 70, 150 } }) do
+    local slider = test[1]
+    slider:SetValue(test[3])
+    check(db.settings[test[2]] == test[3], profile .. " slider saves " .. test[2])
+    check(slider._min == test[4] and slider._max == test[5] and slider._step == 1, profile .. " slider range and step")
+    local wrapper = slider:GetParent()
+    if modern or profile == "partial" then
+      check(wrapper._template == "MinimalSliderWithSteppersTemplate" and wrapper._callbackCount == 1, profile .. " modern slider callback")
+      wrapper.Forward:Click()
+      check(db.settings[test[2]] == test[3] + 1, profile .. " forward step saves")
+      wrapper.Back:Click()
+      check(db.settings[test[2]] == test[3], profile .. " back step saves")
+    else
+      local expected = profile == "horizontal" and "HorizontalSliderTemplate" or "OptionsSliderTemplate"
+      if bare then expected = nil end
+      check(slider._template == expected, profile .. " slider fallback")
+    end
+  end
+  for _, kind in ipairs({ "unlock", "title", "nemesis" }) do
+    local pair = book.rightPage.sounds[kind]
+    local list = ns.Data.Sounds.LIST[kind]
+    check(pair.select:GetWidth() <= book.rightPage:GetWidth() - 114, profile .. " picker leaves room for Play")
+    if bare then pair.select:Click()
+    else
+      local items = env.openMenu(pair.select)
+      check(#items == #list, profile .. " complete sound menu")
+      for i, item in ipairs(items) do
+        check(item.text == list[i].label, profile .. " sound menu label")
+        item.func()
+        check(db.settings.sounds[kind] == list[i].key, profile .. " sound menu saves every choice")
+      end
+    end
+    pair.play:Click()
+    check(#env.sounds > 0, profile .. " sound preview wired")
+    check(pair.play._template == (not bare and "UIPanelButtonTemplate" or nil), profile .. " Play template")
+  end
+  book.rightPage.erase:Click()
+  check(env.popup == "TOMEOFVENGEANCE_RESET", profile .. " erase confirmation retained")
+  local count = #env.frames
+  local picker = book.rightPage.sounds.unlock.select
+  for _ = 1, 5 do ns.UI.Book.open("settings") end
+  check(#env.frames == count and book.rightPage.sounds.unlock.select == picker, profile .. " controls reused")
+  if modern or profile == "partial" then
+    check(book.leftPage.controls.threshold:GetParent()._callbackCount == 1, profile .. " no duplicate slider callbacks")
+    book.leftPage.controls.threshold:SetValue(7)
+    check(db.settings.nemesisThreshold == 7, profile .. " rebuilt slider saves")
+  end
+  if not bare then check(#env.openMenu(picker) == #ns.Data.Sounds.LIST.unlock, profile .. " no duplicate menu entries") end
+  print("PASS smoke Blizzard controls " .. case.name)
+end
+
+-- Remove one capability at a time: table presence must not imply method presence.
+local missingCapabilities = {
+  { "ScrollUtil.InitScrollFrameWithScrollBar", function(env) env.ScrollUtil.InitScrollFrameWithScrollBar = nil end },
+  { "MenuUtil.CreateRadio", function(env) env.MenuUtil.CreateRadio = nil end },
+  { "C_XMLUtil.GetTemplateInfo", function(env) env.C_XMLUtil.GetTemplateInfo = nil end },
+  { "UIDropDownMenu_Initialize", function(env) env.UIDropDownMenu_Initialize = nil; env.MenuUtil = nil end },
+  { "UIDropDownMenu_AddButton", function(env) env.UIDropDownMenu_AddButton = nil; env.MenuUtil = nil end },
+  { "UIDropDownMenu_SetSelectedValue", function(env) env.UIDropDownMenu_SetSelectedValue = nil; env.MenuUtil = nil end },
+  { "UIDropDownMenu_SetText", function(env) env.UIDropDownMenu_SetText = nil; env.MenuUtil = nil end },
+  { "UIDropDownMenu_SetWidth", function(env) env.UIDropDownMenu_SetWidth = nil; env.MenuUtil = nil end },
+}
+for _, missing in ipairs(missingCapabilities) do
+  local env = dofile("tests/wow_stub.lua")
+  env.modernControls()
+  missing[2](env)
+  local ns = loadAddon(env)
+  ns.UI.Book.open("settings")
+  local book, db = env.TomeOfVengeanceBook, ns.App.db
+  for _, kind in ipairs({ "unlock", "title", "nemesis" }) do
+    local picker = book.rightPage.sounds[kind].select
+    if picker.label then
+      local old = db.settings.sounds[kind]
+      picker:Click()
+      check(db.settings.sounds[kind] ~= old, missing[1] .. " cycle fallback saves")
+    else
+      local list = ns.Data.Sounds.LIST[kind]
+      local items = env.openMenu(picker)
+      check(#items == #list, missing[1] .. " dropdown still lists sounds")
+      items[#items].func()
+      check(db.settings.sounds[kind] == list[#list].key, missing[1] .. " dropdown saves")
+    end
+  end
+  book.leftPage.controls.threshold:SetValue(8)
+  check(db.settings.nemesisThreshold == 8, missing[1] .. " threshold still saves")
+  print("PASS smoke missing " .. missing[1])
+end
+
+print("37 smoke profiles passed, 0 failed")
