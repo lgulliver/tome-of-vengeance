@@ -197,3 +197,18 @@ T.test("signature_normalizes_realm_spaces", function()
     kills = 1, deaths = 0, seq = 1 }, "Bob-Home Realm")
   T.ok(O.decode(text, "Bob-HomeRealm"))
 end)
+
+T.test("loads_without_bit_library", function()
+  -- Forever's bit library lacks functions LuaJIT has; Outing must not need it.
+  local saved = bit
+  bit = nil
+  local isolated = {}
+  local ok, err = pcall(function()
+    assert(loadfile("TomeOfVengeance/Core/Outing.lua"))("TomeOfVengeance", isolated)
+    local state = {}
+    local msg = isolated.Outing.start(state, "Hero-Home", 1000)
+    T.ok(isolated.Outing.decode(isolated.Outing.encode(msg, "Hero-Home"), "Hero-Home"))
+  end)
+  bit = saved
+  T.ok(ok, err)
+end)

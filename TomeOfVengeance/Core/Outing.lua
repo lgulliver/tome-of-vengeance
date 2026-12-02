@@ -12,18 +12,29 @@ local function identity(id)
   if starter and integer(tonumber(stamp)) then return starter, tonumber(stamp) end
 end
 
--- Key and hash never leave this closure. Shift/add keeps FNV multiplication
--- exact in Lua's doubles (a direct 32-bit multiply would lose low bits).
+-- Key and hash never leave this closure. Plain arithmetic only: WoW's bit
+-- library differs between clients (Forever has no bit.tobit).
 local KEY = "ToV.outing.v1:9d2f6b74c813a5e0"
-local bxor, lshift, tobit = bit.bxor, bit.lshift, bit.tobit
+local function xor8(a, b)
+  local r, p = 0, 1
+  for _ = 1, 8 do
+    local x, y = a % 2, b % 2
+    if x ~= y then r = r + p end
+    a, b, p = (a - x) / 2, (b - y) / 2, p * 2
+  end
+  return r
+end
+-- FNV-1a, 32-bit. The prime is 2^24 + 403; splitting it keeps every product
+-- below 2^53, so doubles stay exact.
 local function hash(...)
   local text = KEY .. "|" .. table.concat({ ... }, "|")
-  local h = tobit(2166136261)
+  local h = 2166136261
   for i = 1, #text do
-    h = bxor(h, text:byte(i))
-    h = tobit(h + lshift(h, 1) + lshift(h, 4) + lshift(h, 7) + lshift(h, 8) + lshift(h, 24))
+    local low = h % 256
+    h = h - low + xor8(low, text:byte(i))
+    h = ((h % 256) * 16777216 + h * 403) % 4294967296
   end
-  return string.format("%08x", h < 0 and h + 4294967296 or h)
+  return string.format("%08x", h)
 end
 
 local function normalized(sender)
