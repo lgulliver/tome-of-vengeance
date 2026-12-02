@@ -1,0 +1,153 @@
+<style>
+  .wow { background:#0d0d0f; border:3px solid #5a5a5e; box-shadow: inset 0 0 0 1px #000, 0 6px 24px rgba(0,0,0,.6); border-radius:6px; color:#eee; font-family: "Friz Quadrata", Georgia, serif; font-size:13px; width:100%; max-width:820px; margin:10px auto 28px; }
+  .wow .title { display:flex; justify-content:space-between; align-items:center; padding:8px 14px; background:linear-gradient(#2a2a30,#141418); border-bottom:2px solid #444; }
+  .wow .title b { color:#ffd100; font-size:15px; letter-spacing:.5px; }
+  .wow .title span { color:#c9c9c9; font-size:12px; }
+  .gold { color:#ffd100; } .dim { color:#9a9a9a; } .red { color:#f55; } .grn { color:#4f4; }
+  .inset { background:#18181c; border:1px solid #333; border-radius:3px; }
+  .ico { width:28px; height:28px; border:1px solid #777; border-radius:3px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold; color:#fff; flex:none; }
+  .row { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:3px; }
+  .row.sel { background:linear-gradient(90deg, rgba(255,209,0,.18), rgba(255,209,0,.03)); outline:1px solid rgba(255,209,0,.5); }
+  .row .n { margin-left:auto; text-align:right; }
+  .sub { font-size:11px; color:#9a9a9a; }
+  .tile { flex:1; padding:8px; text-align:center; }
+  .tile .big { font-size:24px; font-weight:bold; }
+  .tile .lbl { font-size:10px; text-transform:uppercase; letter-spacing:1px; color:#9a9a9a; }
+  .h { color:#ffd100; font-size:12px; text-transform:uppercase; letter-spacing:1px; margin:12px 0 6px; border-bottom:1px solid #333; padding-bottom:3px; }
+  .navside div { padding:7px 10px; border-radius:3px; color:#ffd100; font-size:12px; }
+  .navside div.on { background:rgba(255,209,0,.15); color:#fff; }
+  .kv { display:flex; padding:2px 0; } .kv span:last-child { margin-left:auto; }
+  .body { display:flex; gap:10px; padding:10px; height:380px; }
+  .btn { display:inline-block; padding:6px 16px; border:1px solid #7a5a10; border-radius:3px; background:linear-gradient(#a3201a,#5c0f0b); color:#ffd100; font-weight:bold; }
+  .btn.off { background:linear-gradient(#333,#1a1a1a); border-color:#555; color:#888; }
+  .badge { font-size:10px; padding:1px 6px; border-radius:8px; background:#5c0f0b; color:#ffd100; border:1px solid #a3201a; }
+  table.lb { width:100%; border-collapse:collapse; }
+  table.lb td, table.lb th { padding:5px 6px; text-align:left; }
+  table.lb th { color:#9a9a9a; font-size:10px; text-transform:uppercase; letter-spacing:1px; font-weight:normal; border-bottom:1px solid #333; }
+  table.lb td.r, table.lb th.r { text-align:right; }
+  table.lb tr.me td { background:rgba(255,209,0,.10); }
+  .float { width:260px; background:rgba(10,10,12,.92); border:2px solid #5a5a5e; border-radius:5px; font-family: Georgia, serif; font-size:12px; color:#eee; box-shadow:0 4px 16px rgba(0,0,0,.6); }
+  .float .ft { display:flex; align-items:center; justify-content:space-between; padding:5px 8px; background:linear-gradient(#2a2a30,#141418); border-bottom:1px solid #444; }
+</style>
+
+<h2>Layout A: the screens for players, guilds and outings</h2>
+<p class="subtitle">Example data. Pick the screens you're happy with, then tell me in the terminal what to change. Class colours on names match the in-game raid frames.</p>
+
+<h3>1. Nemeses: players who keep killing you</h3>
+<p class="subtitle">The list shows a "killed you X times" streak and your score against them. The detail page leads with the head-to-head, then where you've met and the recent fights.</p>
+<div class="wow">
+  <div class="title"><b>Tome of Vengeance</b><span>Vengeance Is Mine</span></div>
+  <div class="body">
+    <div class="navside inset" style="width:110px; padding:6px"><div>Races</div><div>Classes</div><div class="on">Nemeses</div><div>Guilds</div><div>Ledger</div><div>Titles</div><div>Outing</div><div style="color:#9a9a9a">Settings</div></div>
+    <div class="inset" style="width:230px; padding:6px">
+      <div class="row sel"><span class="ico" style="background:#aad372;color:#000">Hu</span><div><div style="color:#aad372">Goma Sio</div><div class="sub">Dwarf Hunter · 27</div></div><div class="n"><span class="red">0</span> / <span class="grn">3</span><div class="sub">you / them</div></div></div>
+      <div class="row"><span class="ico" style="background:#f48cba;color:#000">Pa</span><div><div style="color:#f48cba">Benjamin Hammertime</div><div class="sub">Human Paladin · 30</div></div><div class="n"><span class="red">1</span> / <span class="grn">4</span></div></div>
+      <div class="row"><span class="ico" style="background:#fff;color:#000">Pr</span><div><div style="color:#fff">Noheal Yourarse</div><div class="sub">Gnome Priest · 29</div></div><div class="n"><span class="red">2</span> / <span class="grn">3</span></div></div>
+    </div>
+    <div class="inset" style="flex:1; padding:12px">
+      <div style="display:flex; align-items:center; gap:10px"><span class="ico" style="background:#aad372;color:#000;width:40px;height:40px">Hu</span>
+        <div><div style="font-size:18px;color:#aad372">Goma Sio</div><div class="dim">Level 27 Dwarf Hunter · &lt;Horde Pride&gt; · Unknown realm</div></div>
+        <span class="badge" style="margin-left:auto">NEMESIS</span></div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <div class="tile inset"><div class="big grn">0</div><div class="lbl">You slew</div></div>
+        <div class="tile inset"><div class="big red">3</div><div class="lbl">Slew you</div></div>
+        <div class="tile inset"><div class="big">3</div><div class="lbl">Still owed</div></div>
+      </div>
+      <div class="h">Where</div>
+      <div class="kv"><span>World</span><span>0 / 3</span></div>
+      <div class="kv dim"><span>Battleground</span><span>0 / 0</span></div>
+      <div class="kv dim"><span>Arena</span><span>0 / 0</span></div>
+      <div class="h">Met</div>
+      <div class="kv"><span>First · Ashenvale</span><span class="dim">27 Nov 19:55</span></div>
+      <div class="kv"><span>Last · Blackfathom Deeps</span><span class="dim">27 Nov 19:59</span></div>
+    </div>
+  </div>
+</div>
+
+<h3>2. Guilds: enemy guilds you fight</h3>
+<p class="subtitle">Ranked by fights. The detail page shows the guild's totals and every member you've met. Members who are your nemeses get a badge and link through to their page.</p>
+<div class="wow">
+  <div class="title"><b>Tome of Vengeance</b><span>Vengeance Is Mine</span></div>
+  <div class="body">
+    <div class="navside inset" style="width:110px; padding:6px"><div>Races</div><div>Classes</div><div>Nemeses</div><div class="on">Guilds</div><div>Ledger</div><div>Titles</div><div>Outing</div><div style="color:#9a9a9a">Settings</div></div>
+    <div class="inset" style="width:230px; padding:6px">
+      <div class="row sel"><span class="ico" style="background:#2b3f6b">&#9873;</span><div><div class="gold">Horde Pride</div><div class="sub">Silvermoon · 6 met</div></div><div class="n"><span class="grn">9</span> / <span class="red">7</span></div></div>
+      <div class="row"><span class="ico" style="background:#2b3f6b">&#9873;</span><div><div class="gold">Vanguard</div><div class="sub">Ragnaros · 4 met</div></div><div class="n"><span class="grn">8</span> / <span class="red">2</span></div></div>
+      <div class="row"><span class="ico" style="background:#2b3f6b">&#9873;</span><div><div class="gold">Vanguard</div><div class="sub">Kazzak · 2 met</div></div><div class="n"><span class="grn">3</span> / <span class="red">0</span></div></div>
+      <div class="row"><span class="ico" style="background:#2b3f6b">&#9873;</span><div><div class="gold">Stormwind Socials</div><div class="sub">Silvermoon · 3 met</div></div><div class="n"><span class="grn">2</span> / <span class="red">1</span></div></div>
+    </div>
+    <div class="inset" style="flex:1; padding:12px">
+      <div style="font-size:18px" class="gold">&lt;Horde Pride&gt;</div><div class="dim">Silvermoon · 6 members met</div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <div class="tile inset"><div class="big grn">9</div><div class="lbl">You slew</div></div>
+        <div class="tile inset"><div class="big red">7</div><div class="lbl">Slew you</div></div>
+        <div class="tile inset"><div class="big">1.3</div><div class="lbl">K / D</div></div>
+      </div>
+      <div class="dim" style="margin-top:8px; font-size:12px">World 8 / 7 · Battleground 1 / 0 · Arena 0 / 0</div>
+      <div class="h">Members met</div>
+      <div class="kv"><span style="color:#aad372">Goma Sio <span class="badge">NEMESIS</span></span><span>0 / 3</span></div>
+      <div class="kv"><span style="color:#c69b6d">Brakka</span><span>4 / 1</span></div>
+      <div class="kv"><span style="color:#3fc7eb">Frostnipp</span><span>3 / 2</span></div>
+      <div class="kv"><span style="color:#fff468">Stabsworth</span><span>1 / 1</span></div>
+      <div class="kv"><span style="color:#0070dd">Zapatron</span><span>1 / 0</span></div>
+      <div class="kv"><span style="color:#ff7c0a">Barkbark</span><span>0 / 0</span></div>
+    </div>
+  </div>
+</div>
+
+<h3>3. Outing: your guild's night out</h3>
+<p class="subtitle">The Tome section has the big Start/Stop button, the live leaderboard and the outing totals. If no outing is running it shows the last one. Only the raid leader and assistants get a working button; for everyone else it's greyed out.</p>
+<div class="wow">
+  <div class="title"><b>Tome of Vengeance</b><span>Vengeance Is Mine</span></div>
+  <div class="body">
+    <div class="navside inset" style="width:110px; padding:6px"><div>Races</div><div>Classes</div><div>Nemeses</div><div>Guilds</div><div>Ledger</div><div>Titles</div><div class="on">Outing</div><div style="color:#9a9a9a">Settings</div></div>
+    <div class="inset" style="flex:1; padding:12px">
+      <div style="display:flex; align-items:center; gap:12px">
+        <div><div style="font-size:18px" class="gold">Guild Outing <span class="badge" style="background:#0f5c1a;border-color:#2a3;color:#cfc">LIVE</span></div><div class="dim">Started by Lgulliver · Ashenvale · 1h 12m</div></div>
+        <span class="btn" style="margin-left:auto">Stop Outing</span>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <div class="tile inset"><div class="big grn">47</div><div class="lbl">Guild kills</div></div>
+        <div class="tile inset"><div class="big red">12</div><div class="lbl">Guild deaths</div></div>
+        <div class="tile inset"><div class="big">8</div><div class="lbl">On the board</div></div>
+        <div class="tile inset"><div class="big gold">Bob</div><div class="lbl">MVP</div></div>
+      </div>
+      <div class="h">Leaderboard</div>
+      <table class="lb">
+        <tr><th>#</th><th>Member</th><th class="r">Kills</th><th class="r">Deaths</th><th class="r">Last update</th></tr>
+        <tr><td class="gold">1</td><td style="color:#c69b6d">Bob</td><td class="r grn">14</td><td class="r red">1</td><td class="r dim">now</td></tr>
+        <tr><td class="gold">2</td><td style="color:#3fc7eb">Mageybaby</td><td class="r grn">11</td><td class="r red">3</td><td class="r dim">12s</td></tr>
+        <tr class="me"><td class="gold">3</td><td style="color:#f48cba">Lgulliver (you)</td><td class="r grn">9</td><td class="r red">2</td><td class="r dim">now</td></tr>
+        <tr><td>4</td><td style="color:#aad372">Shooty</td><td class="r grn">6</td><td class="r red">2</td><td class="r dim">28s</td></tr>
+        <tr><td>5</td><td style="color:#fff">Healbot</td><td class="r grn">3</td><td class="r red">0</td><td class="r dim">4s</td></tr>
+        <tr><td>6</td><td style="color:#fff468">Sneaks</td><td class="r grn">3</td><td class="r red">2</td><td class="r dim" title="Inside an instance; catches up on return">in BG</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<h3>4. Floating outing board (on screen while you play)</h3>
+<p class="subtitle">Small, movable, shows the top 5 plus your own line. It appears automatically when an outing starts and can be switched off in settings. The X hides it for that outing only.</p>
+<div style="display:flex; gap:24px; align-items:flex-start; justify-content:center; margin:10px 0 28px">
+  <div class="float">
+    <div class="ft"><b class="gold">Guild Outing</b><span class="dim">1h 12m &nbsp;✕</span></div>
+    <div style="padding:6px 8px">
+      <div class="kv"><span><span class="gold">1</span> <span style="color:#c69b6d">Bob</span></span><span><span class="grn">14</span> / <span class="red">1</span></span></div>
+      <div class="kv"><span><span class="gold">2</span> <span style="color:#3fc7eb">Mageybaby</span></span><span><span class="grn">11</span> / <span class="red">3</span></span></div>
+      <div class="kv" style="background:rgba(255,209,0,.1)"><span><span class="gold">3</span> <span style="color:#f48cba">You</span></span><span><span class="grn">9</span> / <span class="red">2</span></span></div>
+      <div class="kv"><span>4 <span style="color:#aad372">Shooty</span></span><span><span class="grn">6</span> / <span class="red">2</span></span></div>
+      <div class="kv"><span>5 <span style="color:#fff">Healbot</span></span><span><span class="grn">3</span> / <span class="red">0</span></span></div>
+      <div style="border-top:1px solid #333; margin-top:4px; padding-top:4px" class="kv"><span class="dim">Guild</span><span><span class="grn">47</span> / <span class="red">12</span></span></div>
+      <div style="text-align:center; margin-top:6px"><span class="btn" style="padding:3px 10px; font-size:11px">Stop</span></div>
+    </div>
+  </div>
+  <div class="float">
+    <div class="ft"><b class="gold">Guild Outing</b><span class="dim">ended</span></div>
+    <div style="padding:8px; text-align:center">
+      <div class="dim">Final · 1h 32m</div>
+      <div style="font-size:20px; margin:4px 0"><span class="grn">52</span> / <span class="red">14</span></div>
+      <div>MVP <span style="color:#c69b6d">Bob</span> <span class="gold">(16)</span></div>
+      <div class="dim" style="margin-top:4px; font-size:11px">Full board in the Tome → Outing</div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,129 @@
+<style>
+  .wow { background:#0d0d0f; border:3px solid #5a5a5e; outline:1px solid #222; box-shadow: inset 0 0 0 1px #000, 0 6px 24px rgba(0,0,0,.6); border-radius:6px; color:#eee; font-family: "Friz Quadrata", Georgia, serif; font-size:13px; width:100%; max-width:760px; margin:0 auto; }
+  .wow .title { display:flex; justify-content:space-between; align-items:center; padding:8px 14px; background:linear-gradient(#2a2a30,#141418); border-bottom:2px solid #444; }
+  .wow .title b { color:#ffd100; font-size:15px; letter-spacing:.5px; }
+  .wow .title span { color:#c9c9c9; font-size:12px; }
+  .gold { color:#ffd100; }
+  .dim { color:#9a9a9a; }
+  .inset { background:#18181c; border:1px solid #333; border-radius:3px; }
+  .ico { width:28px; height:28px; border:1px solid #777; border-radius:3px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold; color:#fff; flex:none; }
+  .row { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:3px; }
+  .row.sel { background:linear-gradient(90deg, rgba(255,209,0,.18), rgba(255,209,0,.03)); outline:1px solid rgba(255,209,0,.5); }
+  .row .n { margin-left:auto; color:#ffd100; font-weight:bold; }
+  .tile { flex:1; padding:10px; text-align:center; }
+  .tile .big { font-size:26px; font-weight:bold; }
+  .tile .lbl { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:#9a9a9a; }
+  .bar { height:10px; background:#2b2b2b; border:1px solid #444; border-radius:2px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:56%; background:linear-gradient(#e33,#911); }
+  .h { color:#ffd100; font-size:12px; text-transform:uppercase; letter-spacing:1px; margin:12px 0 6px; border-bottom:1px solid #333; padding-bottom:3px; }
+  .tabs-bottom { display:flex; gap:2px; padding:0 14px; }
+  .tabs-bottom div { background:#1e1e22; border:1px solid #444; border-top:none; padding:5px 12px; border-radius:0 0 5px 5px; color:#ffd100; font-size:12px; }
+  .tabs-bottom div.on { background:#2e2e34; color:#fff; }
+  .navside div { padding:7px 10px; border-radius:3px; color:#ffd100; font-size:12px; }
+  .navside div.on { background:rgba(255,209,0,.15); color:#fff; }
+  .card-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .rc { padding:8px; text-align:center; }
+  .rc .ico { width:40px; height:40px; font-size:14px; }
+  .rc.locked { opacity:.35; }
+</style>
+
+<h2>Which panel layout feels right for the Tome?</h2>
+<p class="subtitle">All three use Blizzard-style dark panels, gold headings and race icons, with your real Human data. The difference is how you move around. Coloured squares stand in for the real race icons.</p>
+
+<div class="options">
+
+<div class="option" data-choice="a" onclick="toggleSelect(this)">
+<div class="letter">A</div>
+<div class="content" style="width:100%">
+<h3>Achievements-style: sidebar sections + list + detail</h3>
+<p>Sections down the left like the Achievements window. Middle list, detail on the right with stat tiles.</p>
+<div class="wow" style="margin-top:10px">
+  <div class="title"><b>Tome of Vengeance</b><span>Vengeance Is Mine</span></div>
+  <div style="display:flex; gap:10px; padding:10px; height:340px">
+    <div class="navside inset" style="width:110px; padding:6px">
+      <div class="on">Races</div><div>Classes</div><div>Nemeses</div><div>Guilds</div><div>Ledger</div><div>Titles</div><div>Outing</div><div class="dim" style="color:#9a9a9a">Settings</div>
+    </div>
+    <div class="inset" style="width:200px; padding:6px">
+      <div class="row sel"><span class="ico" style="background:#3b6db3">Hu</span>Human<span class="n">28</span></div>
+      <div class="row"><span class="ico" style="background:#8a5a2b">Dw</span>Dwarf<span class="n">16</span></div>
+      <div class="row"><span class="ico" style="background:#6a3fa0">NE</span>Night Elf<span class="n">14</span></div>
+      <div class="row"><span class="ico" style="background:#c06a9a">Gn</span>Gnome<span class="n">6</span></div>
+      <div class="row" style="opacity:.35"><span class="ico" style="background:#444">?</span>Draenei<span class="n">0</span></div>
+    </div>
+    <div class="inset" style="flex:1; padding:12px">
+      <div style="display:flex; align-items:center; gap:10px"><span class="ico" style="background:#3b6db3; width:40px; height:40px">Hu</span><div><div class="gold" style="font-size:18px">Human</div><div class="dim">Alliance</div></div></div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <div class="tile inset"><div class="big" style="color:#4f4">28</div><div class="lbl">Slain</div></div>
+        <div class="tile inset"><div class="big" style="color:#f55">11</div><div class="lbl">Slain by</div></div>
+        <div class="tile inset"><div class="big">2.5</div><div class="lbl">K / D</div></div>
+      </div>
+      <div style="margin-top:10px" class="dim">Next title at 50: <span style="color:#fff">Human Slayer</span></div>
+      <div class="bar" style="margin-top:4px"><i></i></div>
+      <div class="h">Most slain</div>
+      <div style="display:flex"><span>Abrakadabrio Forever</span><span class="gold" style="margin-left:auto">2</span></div>
+      <div style="display:flex"><span>Noheal Yourarse</span><span class="gold" style="margin-left:auto">2</span></div>
+    </div>
+  </div>
+</div>
+</div></div>
+
+<div class="option" data-choice="b" onclick="toggleSelect(this)">
+<div class="letter">B</div>
+<div class="content" style="width:100%">
+<h3>Classic Blizzard frame: bottom tabs + list + detail</h3>
+<p>Like the Character or PvP window: tabs along the bottom edge, two-pane body. Keeps today's structure, so it's the smallest change.</p>
+<div class="wow" style="margin-top:10px">
+  <div class="title"><b>Tome of Vengeance</b><span>Vengeance Is Mine</span></div>
+  <div style="display:flex; gap:10px; padding:10px; height:300px">
+    <div class="inset" style="width:240px; padding:6px">
+      <div class="row sel"><span class="ico" style="background:#3b6db3">Hu</span>Human<span class="n">28</span></div>
+      <div class="row"><span class="ico" style="background:#8a5a2b">Dw</span>Dwarf<span class="n">16</span></div>
+      <div class="row"><span class="ico" style="background:#6a3fa0">NE</span>Night Elf<span class="n">14</span></div>
+      <div class="row"><span class="ico" style="background:#c06a9a">Gn</span>Gnome<span class="n">6</span></div>
+    </div>
+    <div class="inset" style="flex:1; padding:12px">
+      <div class="gold" style="font-size:18px">Human</div>
+      <div style="display:flex; gap:8px; margin-top:10px">
+        <div class="tile inset"><div class="big" style="color:#4f4">28</div><div class="lbl">Slain</div></div>
+        <div class="tile inset"><div class="big" style="color:#f55">11</div><div class="lbl">Slain by</div></div>
+      </div>
+      <div class="bar" style="margin-top:12px"><i></i></div>
+      <div class="dim" style="margin-top:4px">22 more for Human Slayer</div>
+      <div class="h">Titles earned</div><div>Human Hunter <span class="dim">(10)</span></div>
+    </div>
+  </div>
+  <div class="tabs-bottom"><div class="on">Races</div><div>Classes</div><div>Nemeses</div><div>Guilds</div><div>Ledger</div><div>Titles</div><div>Outing</div><div>Settings</div></div>
+  <div style="height:8px"></div>
+</div>
+</div></div>
+
+<div class="option" data-choice="c" onclick="toggleSelect(this)">
+<div class="letter">C</div>
+<div class="content" style="width:100%">
+<h3>Collection grid: icon cards, click for detail</h3>
+<p>Like the Mounts or Transmog collection: every race as an icon card, locked ones greyed out. Shows unlock progress at a glance, but the detail needs a click or a second pane.</p>
+<div class="wow" style="margin-top:10px">
+  <div class="title"><b>Tome of Vengeance</b><span>Vengeance Is Mine</span></div>
+  <div style="padding:10px">
+    <div style="display:flex; gap:8px; margin-bottom:10px">
+      <div class="tile inset"><div class="big" style="color:#4f4">64</div><div class="lbl">Total slain</div></div>
+      <div class="tile inset"><div class="big" style="color:#f55">21</div><div class="lbl">Slain by</div></div>
+      <div class="tile inset"><div class="big">4 / 13</div><div class="lbl">Races unlocked</div></div>
+    </div>
+    <div class="card-grid">
+      <div class="rc inset" style="outline:1px solid #ffd100"><span class="ico" style="background:#3b6db3">Hu</span><div>Human</div><div class="gold">28</div></div>
+      <div class="rc inset"><span class="ico" style="background:#8a5a2b">Dw</span><div>Dwarf</div><div class="gold">16</div></div>
+      <div class="rc inset"><span class="ico" style="background:#6a3fa0">NE</span><div>Night Elf</div><div class="gold">14</div></div>
+      <div class="rc inset"><span class="ico" style="background:#c06a9a">Gn</span><div>Gnome</div><div class="gold">6</div></div>
+      <div class="rc inset locked"><span class="ico" style="background:#444">?</span><div>Draenei</div><div>—</div></div>
+      <div class="rc inset locked"><span class="ico" style="background:#444">?</span><div>Worgen</div><div>—</div></div>
+      <div class="rc inset locked"><span class="ico" style="background:#444">?</span><div>Void Elf</div><div>—</div></div>
+      <div class="rc inset locked"><span class="ico" style="background:#444">?</span><div>Dark Iron</div><div>—</div></div>
+    </div>
+  </div>
+  <div class="tabs-bottom"><div class="on">Races</div><div>Classes</div><div>Nemeses</div><div>Guilds</div><div>Ledger</div><div>Titles</div><div>Outing</div><div>Settings</div></div>
+  <div style="height:8px"></div>
+</div>
+</div></div>
+
+</div>
