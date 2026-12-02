@@ -1,4 +1,6 @@
 std = "lua51"
+-- Bundled third-party libraries are linted upstream, not here.
+exclude_files = { "TomeOfVengeance/Libs/**" }
 max_line_length = false
 -- WoW callbacks and hook stubs have fixed signatures, so unused arguments are expected.
 unused_args = false
