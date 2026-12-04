@@ -1972,4 +1972,108 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-known-file" }) do
   print("PASS smoke OpenPeon " .. mode)
 end
 
+for _, profile in ipairs({ "modern", "input", "bare", "no-registry" }) do
+  local env = dofile("tests/wow_stub.lua")
+  if profile == "modern" then env.modernControls() end
+  if profile == "input" then env.templates.SearchBoxTemplate = nil end
+  if profile == "bare" then env.templates = {} end
+  if profile == "no-registry" then
+    env.C_XMLUtil = nil
+    env.templates.SearchBoxTemplate, env.templates.InputBoxTemplate = nil, nil
+  end
+  local ns = loadAddon(env)
+  local Book, db = ns.UI.Book, ns.App.db
+  db.players = {
+    A = { name = "Amy", guild = "Pride", realm = "Away", kills = 0, deaths = 3 },
+    B = { name = "Bob", guild = "Raiders", realm = "Home", kills = 2, deaths = 0 },
+    C = { name = "Cy%[-", guild = "Pride", realm = "Away", kills = 1, deaths = 0 },
+  }
+  db.ledger = {
+    { guid = "A", kind = "death", zone = "Forest", t = 100 },
+    { guid = "B", kind = "kill", zone = "Forest", t = 101 },
+    { guid = "C", kind = "kill", zone = "Desert", t = 102 },
+    { guid = "missing", kind = "death", zone = "Unknown zone", t = 103 },
+  }
+  Book.open("nemeses")
+  local book = env.TomeOfVengeanceBook
+  check(#book.leftPage.rows == 1, profile .. " empty query keeps nemeses")
+  local search = book.leftPage.search
+  check(search and search:IsShown(), profile .. " search box exists")
+  local template = profile == "modern" and "SearchBoxTemplate" or profile == "input" and "InputBoxTemplate" or nil
+  check(search._template == template, profile .. " search template fallback")
+  search:SetFocus()
+  search:HighlightText(0, 0)
+  search:SetText("b")
+  check(search:HasFocus() and not search._highlighted, profile .. " typing never reselects query")
+  check(#book.leftPage.rows == 1 and book.leftPage.rows[1].key == "B", profile .. " finds ordinary foe")
+  if profile == "modern" then
+    check(search.clearButton:IsShown(), "native search handler shows clear button")
+    search.clearButton:Click()
+    check(search:GetText() == "" and #book.leftPage.rows == 1, "native clear button restores nemeses")
+    check(not search.clearButton:IsShown(), "native search handler hides clear button")
+  end
+  search:SetText("bo")
+  check(search:HasFocus(), profile .. " typing keeps focus across rebuild")
+  search:SetText("%[-")
+  check(#book.leftPage.rows == 1 and book.leftPage.rows[1].key == "C", profile .. " literal query")
+  book.leftPage.rows[1]:Click()
+  check(book.key == "C" and book.leftPage.search:GetText() == "%[-", profile .. " result opens foe with query")
+  Book.open("guilds")
+  search = book.leftPage.search
+  check(search:GetText() == "" and #book.leftPage.rows == 2, profile .. " guild query independent")
+  search:SetText("PRIDE")
+  check(#book.leftPage.rows == 1 and book.leftPage.rows[1].label:GetText() == "Pride", profile .. " guild name filter")
+  search:SetText("home")
+  check(#book.leftPage.rows == 1 and book.leftPage.rows[1].label:GetText() == "Raiders", profile .. " guild realm filter")
+  Book.open("ledger")
+  search = book.leftPage.search
+  search:SetText("FOREST")
+  check(#book.leftPage.rows == 2, profile .. " ledger zone filter")
+  local function selectKind(label)
+    local picker = book.leftPage.kindPicker
+    check(picker and picker:IsShown(), profile .. " ledger dropdown exists")
+    if picker.label then
+      for _ = 1, 3 do
+        if picker.label:GetText():find(label, 1, true) then return end
+        picker:Click()
+        picker = book.leftPage.kindPicker
+      end
+      error("kind absent: " .. label)
+    else
+      for _, item in ipairs(env.openMenu(picker)) do
+        if item.text == label then item.func(); return end
+      end
+      error("kind absent: " .. label)
+    end
+  end
+  selectKind("Kills")
+  check(#book.leftPage.rows == 1 and book.leftPage.rows[1].event.guid == "B", profile .. " Kills hides deaths")
+  search:SetText("amy")
+  check(#book.leftPage.rows == 0, profile .. " text and kind combine")
+  selectKind("Deaths")
+  check(#book.leftPage.rows == 1 and book.leftPage.rows[1].event.guid == "A", profile .. " ledger enemy name filter")
+  selectKind("All")
+  search:SetText("")
+  check(#book.leftPage.rows == 4, profile .. " clearing filters restores ledger including missing foe")
+  selectKind("Kills")
+  Book.open("nemeses")
+  check(book.leftPage.search:GetText() == "%[-", profile .. " section query retained")
+  Book.open("guilds")
+  check(book.leftPage.search:GetText() == "home", profile .. " guild query retained")
+  book:Hide()
+  Book.open("nemeses")
+  check(book.leftPage.search:GetText() == "" and #book.leftPage.rows == 1, profile .. " close clears queries")
+  Book.open("guilds")
+  check(book.leftPage.search:GetText() == "" and #book.leftPage.rows == 2, profile .. " close clears every query")
+  Book.open("ledger")
+  check(#book.leftPage.rows == 4, profile .. " reopening ledger shows all")
+  local count = #env.frames
+  local fills = book.leftPage.search.pool and book.leftPage.search.pool.Texture
+  local fillCount = fills and #fills
+  for _ = 1, 10 do Book.open("ledger") end
+  check(not fills or #fills == fillCount, profile .. " search fallback reuses inset textures")
+  check(#env.frames == count, profile .. " search and dropdown reuse pools")
+  print("PASS smoke Search " .. profile)
+end
+
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

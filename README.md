@@ -9,7 +9,7 @@ Remember every enemy player you've slain and every foe who slew you, in a PvP jo
 - Account-wide enemy history with per-character, world, battleground and arena counts.
 - Race and class pages that unlock as you slay foes.
 - Milestone titles, unlock toasts and built-in WoW sounds.
-- Nemesis alerts and a recent encounters ledger.
+- Nemesis alerts and a recent encounters ledger. Search Nemeses to find any recorded foe (up to 100 matches); search guild names/realms and ledger enemy names/zones, with All/Kills/Deaths filtering. Searches ignore case, match literal text and clear when the Tome closes.
 - Revenge markers beside hostile player nameplates: crossed swords while you owe a kill, skulls for nemeses; clear when the score is even.
 - Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
 - Movable Tome window, minimap launcher and settings inside the Tome.

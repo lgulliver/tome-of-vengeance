@@ -52,10 +52,15 @@ end
 Book.registerSection("nemeses", {
   label = "nemeses", order = 3,
   buildIndex = function(host, db)
-    local y = W.heading(host, "Nemeses", 0)
+    W.heading(host, "Nemeses", 0)
+    Book.searchBox(host, "nemeses", function() Book.refresh("nemeses") end)
+    local y = -70
     host.rows = {}
-    local list = ns.Nemesis.list(db)
-    if #list == 0 then Book.text(host, "No one has bested you thrice. Yet.", -42) end
+    local query = Book.queries.nemeses or ""
+    local list = query ~= "" and ns.Search.players(db, query) or ns.Nemesis.list(db)
+    if #list == 0 then
+      Book.text(host, query ~= "" and "No matching foes." or "No one has bested you thrice. Yet.", y)
+    end
     for _, rec in ipairs(list) do
       local guid = rec.guid
       host.rows[#host.rows + 1] = W.iconRow(host, y, {

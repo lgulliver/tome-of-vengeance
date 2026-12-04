@@ -1,15 +1,16 @@
 local _, ns = ...
 
 local Theme = ns.UI.Theme
-local Book = {}
+local Book = { queries = {} }
 local sections, frame = {}, nil
 
-local function reset(host)
+local function reset(host, keepSearch)
   host.poolUsed = {}
   for _, pool in pairs(host.pool or {}) do
     for _, child in ipairs(pool) do
       reset(child)
-      child:Hide()
+      -- Keep the active search box focused while its results rebuild.
+      if not (keepSearch and child == host.search) then child:Hide() end
     end
   end
 end
@@ -83,6 +84,34 @@ function Book.control(parent, kind, templates)
   return region(parent, kind)
 end
 
+function Book.searchBox(host, section, onChange)
+  local box, template = Book.control(host, "EditBox", { "SearchBoxTemplate", "InputBoxTemplate" })
+  box:SetSize(host:GetWidth() - 32, 24)
+  box:SetPoint("TOPLEFT", host, "TOPLEFT", 16, -34)
+  box:SetAutoFocus(false)
+  box:SetFontObject(Theme.font(14))
+  box:SetTextInsets(template == "SearchBoxTemplate" and 20 or 8, 8, 0, 0)
+  if not template then ns.UI.Widgets.inset(box) end
+  if not box.searchInitialized then
+    box.searchTextChanged = box:GetScript("OnTextChanged")
+    box.searchInitialized = true
+  end
+  box:SetScript("OnTextChanged", nil)
+  local query = Book.queries[section] or ""
+  if box:GetText() ~= query then box:SetText(query) end
+  box:SetScript("OnTextChanged", function(self, userInput)
+    if self.searchTextChanged then self.searchTextChanged(self, userInput) end
+    local value = self:GetText()
+    if value == (Book.queries[section] or "") then return end
+    Book.queries[section] = value
+    onChange(value)
+  end)
+  if box.searchTextChanged then box.searchTextChanged(box, false) end
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  host.search = box
+  return box
+end
+
 local function page(parent, x, width)
   local pane = Theme.panel(parent, "inset")
   pane:SetSize(width, 480)
@@ -139,9 +168,9 @@ local function page(parent, x, width)
   return pane
 end
 
-local function content(pane)
+local function content(pane, keepSearch)
   local host = pane.content or CreateFrame("Frame", nil, pane.scroll)
-  reset(host)
+  reset(host, keepSearch)
   host:SetSize(pane:GetWidth() - (pane.scroll.bar and 32 or 12), 460)
   pane.scroll:SetScrollChild(host)
   pane.scroll:SetVerticalScroll(0)
@@ -191,6 +220,11 @@ function Book.create()
   frame:RegisterForDrag("LeftButton")
   local pos = ns.App.db.settings.bookPos
   frame:SetPoint(pos and pos.point or "CENTER", UIParent, pos and pos.relativePoint or "CENTER", pos and pos.x or 0, pos and pos.y or 0)
+  frame:SetScript("OnHide", function()
+    Book.queries = {}
+    Book.ledgerKind = nil
+    if frame.leftPage and frame.leftPage.search then frame.leftPage.search:ClearFocus() end
+  end)
   frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
@@ -221,9 +255,10 @@ end
 function Book.open(section, key)
   Book.create()
   section = sections[section] and section or "races"
+  local sameSection = frame.section == section
   frame.section, frame.key = section, key
   frame.activeTitle:SetText(ns.App.db.activeTitle and ns.Titles.name(ns.App.db.activeTitle) or "")
-  frame.leftPage, frame.rightPage = content(frame.leftPaper), content(frame.rightPaper)
+  frame.leftPage, frame.rightPage = content(frame.leftPaper, sameSection), content(frame.rightPaper)
   local def = sections[section]
   def.buildIndex(frame.leftPage, ns.App.db)
   def.buildEntry(frame.rightPage, ns.App.db, key)

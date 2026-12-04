@@ -40,10 +40,17 @@ end
 Book.registerSection("guilds", {
   label = "guilds", order = 3.5,
   buildIndex = function(host, db)
-    local y = W.heading(host, "Guilds", 0)
+    W.heading(host, "Guilds", 0)
+    Book.searchBox(host, "guilds", function() Book.refresh("guilds") end)
+    local y = -70
     host.rows = {}
-    local list = ns.Guilds.list(db)
-    if #list == 0 then Book.text(host, "No guilded foes recorded yet.", -42) end
+    local list = {}
+    for _, group in ipairs(ns.Guilds.list(db)) do
+      if ns.Search.matches(Book.queries.guilds, group.name, group.realm) then list[#list + 1] = group end
+    end
+    if #list == 0 then
+      Book.text(host, (Book.queries.guilds or "") ~= "" and "No matching guilds." or "No guilded foes recorded yet.", y)
+    end
     for _, group in ipairs(list) do
       local key = group.key
       host.rows[#host.rows + 1] = W.iconRow(host, y, {

@@ -130,9 +130,27 @@ end
 methods.Hide = function(self)
   if self._shown then
     self._shown = false
+    if self._kind == "EditBox" then self:ClearFocus() end
     runScript(self, "OnHide")
   end
 end
+methods.SetText = function(self, value)
+  self._text = value
+  if self._kind == "EditBox" then runScript(self, "OnTextChanged", false) end
+end
+methods.GetText = function(self) return self._text or "" end
+methods.SetFocus = function(self)
+  if self._focused then return end
+  self._focused = true
+  runScript(self, "OnEditFocusGained")
+end
+methods.ClearFocus = function(self)
+  if not self._focused then return end
+  self._focused = false
+  runScript(self, "OnEditFocusLost")
+end
+methods.HighlightText = function(self, start, stop) self._highlighted = start ~= 0 or stop ~= 0 end
+methods.HasFocus = function(self) return self._focused == true end
 methods.SetShown = function(self, shown) if shown then self:Show() else self:Hide() end end
 methods.IsShown = function(self) return self._shown end
 methods.SetAlpha = function(self, a) self._alpha = a end
@@ -257,7 +275,8 @@ end
 
 env.templates = { UIPanelButtonTemplate = true, UICheckButtonTemplate = true,
   UIPanelCloseButton = true, UIPanelScrollFrameTemplate = true, UIDropDownMenuTemplate = true,
-  OptionsSliderTemplate = true, HorizontalSliderTemplate = true }
+  OptionsSliderTemplate = true, HorizontalSliderTemplate = true,
+  SearchBoxTemplate = true, InputBoxTemplate = true }
 env.C_XMLUtil = { GetTemplateInfo = function(template) return env.templates[template] and {} or nil end }
 env.UIDropDownMenu_Initialize = function(frame, initialize) frame._initialize = initialize end
 env.UIDropDownMenu_AddButton = function(info) table.insert(env.menuOwner._items, info) end
@@ -303,6 +322,14 @@ env.CreateFrame = function(kind, name, parent, template)
   if template == "UIPanelScrollFrameTemplate" then
     f.ScrollBar = newObject("Slider", f)
     f.ScrollBar:SetScript("OnValueChanged", function(_, value) f:SetVerticalScroll(value) end)
+  elseif template == "InputBoxTemplate" then
+    f:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+  elseif template == "SearchBoxTemplate" then
+    f.clearButton = newObject("Button", f)
+    f.clearButton:SetScript("OnClick", function() f:SetText("") end)
+    f:SetScript("OnTextChanged", function(self)
+      self.clearButton:SetShown(self:GetText() ~= "")
+    end)
   elseif template == "WowStyle1DropdownTemplate" then
     f.SetupMenu = function(self, generator)
       self._generator = generator

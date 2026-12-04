@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add per-section search to Nemeses, Guilds and Ledger. Search all recorded foes from Nemeses (up to 100 matches), filter guilds by name/realm and encounters by enemy/zone plus All/Kills/Deaths. Queries clear when the Tome closes; Blizzard search boxes and dropdowns fall back on older clients.
+
 - At login, tidy old one-off foes when more than 2000 are saved, aiming for 1800. Preserve ledger entries, killer/nemesis marks and open grudges; retain pruned foes' guild totals in an archive.
 
 - Add player-installed OpenPeon / CESP 1.0 sound packs: a source-only Python converter validates untrusted manifests, paths, audio signatures and hashes, converts WAV with ffmpeg, and generates separate WoW addons without distributing audio.

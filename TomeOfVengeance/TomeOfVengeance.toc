@@ -23,6 +23,7 @@ Core/CombatLog.lua
 Core/Nemesis.lua
 Core/Guilds.lua
 Core/Prune.lua
+Core/Search.lua
 Core/Titles.lua
 Core/Record.lua
 Core/Sprees.lua
