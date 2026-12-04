@@ -60,7 +60,7 @@ for _, retail in ipairs({ true, false }) do
   check(not env.TomeOfVengeanceDB, "unrelated addon ignored")
   env.fire("ADDON_LOADED", "TomeOfVengeance")
   local db = env.TomeOfVengeanceDB
-  check(db.version == 2 and ns.App.db == db, "database initialised")
+  check(db.version == 3 and ns.App.db == db, "database initialised")
   env.fire("PLAYER_LOGIN")
   check(db.factionsSeen.Horde, "login faction")
   check(ns.Compat.isRetail() == retail, "flavour")
@@ -140,10 +140,10 @@ for _, retail in ipairs({ true, false }) do
   for _, row in ipairs(book.leftPage.rows) do
     if row.key ~= "MAGE" then check(row.placeholder and row.placeholder:GetText() == "?", "locked class placeholder") end
   end
-  check(book.sidebar and #book.sidebar.entries == 8, "sidebar matches registered sections")
+  check(book.sidebar and #book.sidebar.entries == 9, "sidebar matches registered sections")
   Book.registerSection("test-section", { label = "Test section", order = 99,
     buildIndex = function() end, buildEntry = function() end })
-  check(#book.sidebar.entries == 9, "sidebar supports extension sections")
+  check(#book.sidebar.entries == 10, "sidebar supports extension sections")
   for _, entry in ipairs(book.sidebar.entries) do
     local _, _, _, x, y = entry:GetPoint()
     check(x >= 0 and x + entry:GetWidth() <= book.sidebar:GetWidth(), "sidebar entry fits width")
@@ -591,6 +591,58 @@ local function loadAddon(env, noLibraries)
   env.fire("ADDON_LOADED", "TomeOfVengeance")
   env.fire("PLAYER_LOGIN")
   return ns
+end
+
+for _, profile in ipairs({ "modern", "legacy", "bare" }) do
+  local env = dofile("tests/wow_stub.lua")
+  if profile == "modern" then env.modernControls() end
+  if profile == "legacy" then env.WOW_PROJECT_ID = 2; env.issecretvalue = nil end
+  if profile == "bare" then env.templates = {} end
+  local ns = loadAddon(env)
+  local Book, W, db = ns.UI.Book, ns.UI.Widgets, ns.App.db
+  Book.open("hotspots")
+  local book = env.TomeOfVengeanceBook
+  check(book.section == "hotspots", "hotspots section registered")
+  local function contains(host, value)
+    for _, child in ipairs(host._children or {}) do
+      if child:IsShown() and ((child._text and child._text:find(value, 1, true)) or contains(child, value)) then return true end
+    end
+    return false
+  end
+  check(#book.leftPage.rows == 0 and contains(book.leftPage, "No blood spilled yet."), "empty hotspot list")
+  check(contains(book.rightPage, "No blood spilled yet."), "empty hotspot detail")
+  local ledgerIndex, hotspotIndex
+  for i, entry in ipairs(book.sidebar.entries) do
+    if entry.id == "ledger" then ledgerIndex = i end
+    if entry.id == "hotspots" then hotspotIndex = i end
+  end
+  check(hotspotIndex == ledgerIndex + 1, "hotspots follows ledger")
+  local ctx = ns.Compat.context()
+  ctx.now = 1000
+  ns.Record.kill(db, { guid = "E1", name = "Fizz" }, ctx)
+  ns.Record.death(db, { guid = "E1" }, ctx)
+  ctx.subzone, ctx.now = "Raven Hill", 1100
+  ns.Record.kill(db, { guid = "E1" }, ctx)
+  ns.Hotspots.add(db, "Ashenvale", nil, "k", 900)
+  Book.open("hotspots")
+  check(book.leftPage.rows[1].key == "Duskwood" and book.leftPage.rows[2].key == "Ashenvale", "hotspot list ordered")
+  check(book.leftPage.rows[1].count:GetText() == W.tally(2, 1), "hotspot list tally")
+  book.leftPage.rows[1]:Click()
+  check(book.key == "Duskwood", "hotspot row opens zone")
+  check(book.rightPage.tiles[1].value:GetText() == "2" and book.rightPage.tiles[2].value:GetText() == "1"
+    and book.rightPage.tiles[3].value:GetText() == "2.0", "hotspot detail tiles")
+  check(contains(book.rightPage, "Darkshire") and contains(book.rightPage, "Raven Hill"), "hotspot subzones shown")
+  check(contains(book.rightPage, "Counting from " .. env.date("%Y-%m-%d", 1000)), "hotspot first-event footer")
+  Book.open("hotspots", "Ashenvale")
+  check(book.rightPage.tiles[3].value:GetText() == "1", "hotspot zero-death ratio")
+  check(not contains(book.rightPage, "Darkshire"), "old subzones hidden on selection change")
+  Book.open("hotspots", "missing")
+  check(contains(book.rightPage, "Choose a zone"), "stale hotspot selection safe")
+  Book.open("hotspots", "Duskwood")
+  local count = #env.frames
+  for _ = 1, 10 do Book.open("hotspots", "Duskwood") end
+  check(#env.frames == count, "hotspot widgets pooled")
+  print("PASS smoke Hotspots " .. profile)
 end
 
 for _, withGrudge in ipairs({ false, true }) do

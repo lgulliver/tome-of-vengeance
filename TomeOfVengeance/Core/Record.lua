@@ -34,13 +34,14 @@ local function record(db, who, ctx, kind, field, counter)
   end
   char[counter] = char[counter] + 1
   db.total[field] = db.total[field] + 1
+  ns.Hotspots.add(db, ctx.zone, ctx.subzone, counter, ctx.now)
   -- Neutral Pandaren on the Wandering Isle have no faction yet.
   if ctx.faction then db.factionsSeen[ctx.faction] = true end
   credit(db.races, rec.raceFile, ns.Roster.race(rec.raceFile), who.raceName, field, ctx.now, anns)
   credit(db.classes, rec.classFile, ns.Roster.class(rec.classFile), who.className, field, ctx.now, anns)
   if kind == "death" then rec.killedMeAt = ctx.now end
   db.ledger[#db.ledger + 1] = {
-    t = ctx.now, kind = kind, guid = who.guid, zone = ctx.zone, ctxKind = ctx.kind,
+    t = ctx.now, kind = kind, guid = who.guid, zone = ctx.zone, sub = ctx.subzone, ctxKind = ctx.kind,
   }
   while #db.ledger > Record.LEDGER_MAX do table.remove(db.ledger, 1) end
   if kind == "kill" then

@@ -16,6 +16,7 @@ Data/Titles.lua
 Data/Sounds.lua
 Core/Display.lua
 Core/Util.lua
+Core/Hotspots.lua
 Core/Store.lua
 Core/Roster.lua
 Core/Attribution.lua
@@ -41,6 +42,7 @@ UI/Pages/Classes.lua
 UI/Pages/Nemeses.lua
 UI/Pages/Guilds.lua
 UI/Pages/Ledger.lua
+UI/Pages/Hotspots.lua
 UI/Pages/Titles.lua
 UI/Pages/Outing.lua
 UI/Pages/Settings.lua

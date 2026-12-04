@@ -3,7 +3,7 @@ local _, ns = ...
 local Store = {}
 
 Store.DEFAULTS = {
-  version = 2,
+  version = 3,
   bestSpree = 0,
   settings = {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
@@ -12,7 +12,7 @@ Store.DEFAULTS = {
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree = "RAID_WARNING" },
   },
   players = {}, races = {}, classes = {}, total = { kills = 0, deaths = 0 },
-  titles = {}, ledger = {}, guildArchive = {}, factionsSeen = {}, outing = {},
+  titles = {}, ledger = {}, zones = {}, guildArchive = {}, factionsSeen = {}, outing = {},
 }
 
 local function fillMissing(target, defaults)
@@ -69,7 +69,15 @@ function Store.migrate(db)
   local version = db.version
   fillMissing(db, Store.DEFAULTS)
   if version ~= nil and version < 2 then dropDuplicateDeaths(db) end
-  db.version = 2
+  if version ~= nil and version < 3 then
+    db.zones = {}
+    for _, event in ipairs(db.ledger) do
+      if event.kind == "kill" or event.kind == "death" then
+        ns.Hotspots.add(db, event.zone, nil, event.kind == "kill" and "k" or "d", event.t)
+      end
+    end
+  end
+  db.version = 3
   return db
 end
 

@@ -11,6 +11,7 @@ Remember every enemy player you've slain and every foe who slew you, in a PvP jo
 - Milestone titles, unlock toasts and built-in WoW sounds.
 - Nemesis alerts and a recent encounters ledger. Search Nemeses to find any recorded foe (up to 100 matches); search guild names/realms and ledger enemy names/zones, with All/Kills/Deaths filtering. Searches ignore case, match literal text and clear when the Tome closes.
 - Revenge markers beside hostile player nameplates: crossed swords while you owe a kill, skulls for nemeses; clear when the score is even.
+- Hotspots page ranks zones by total encounters, with kill/death/ratio tiles, subzone tallies and a counting date. Existing saves start from retained ledger events; new counters persist beyond the 200-event ledger. Each zone keeps up to 50 subzones, dropping the least active on overflow.
 - Guilds page ranking enemy guilds by encounters, with totals, context breakdowns and members met.
 - Movable Tome window, minimap launcher and settings inside the Tome.
 - Guild outings with a live leaderboard, movable top-five board and saved last result.

@@ -2,7 +2,7 @@ local ns, T = ...
 
 T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
-  T.eq(db.version, 2)
+  T.eq(db.version, 3)
   T.eq(db.bestSpree, 0)
   T.eq(db.settings, {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
@@ -147,8 +147,9 @@ T.test("migrate_v1_drops_duplicate_deaths", function()
     },
   }
   db = ns.Store.migrate(db)
-  T.eq(db.version, 2)
+  T.eq(db.version, 3)
   T.eq(#db.ledger, 4)
+  T.eq(db.zones["Unknown zone"], { k = 1, d = 3, since = 100, sub = {} })
   T.eq(db.total.deaths, 3)
   T.eq({ db.players.A.deaths, db.players.A.ctx.world.d, db.players.A.chars["Me-Realm"].d }, { 2, 2, 2 })
   T.eq({ db.players.B.deaths, db.players.B.ctx.world.d }, { 1, 1 })
@@ -177,4 +178,28 @@ T.test("outing_character_selection_preserves_seal_before_restore", function()
   local db = ns.Store.migrate({ outing = ns.Outing.save(state) })
   local restored, reset = ns.Outing.restore(ns.Store.outingFor(db, "Hero-Home"))
   T.ok(not reset); T.eq(restored.id, "Hero-Home:100")
+end)
+
+T.test("migrate_v2_seeds_from_ledger", function()
+  local db = ns.Store.migrate({ version = 2, ledger = {
+    { t = 30, kind = "kill", zone = "Duskwood", sub = "Darkshire" },
+    { t = 10, kind = "death", zone = "Duskwood" },
+    { t = 20, kind = "kill", zone = "" },
+    { t = 25, kind = "death" },
+  } })
+  T.eq(db.version, 3)
+  T.eq(db.zones, {
+    Duskwood = { k = 1, d = 1, since = 10, sub = {} },
+    ["Unknown zone"] = { k = 1, d = 1, since = 20, sub = {} },
+  })
+  ns.Store.migrate(db)
+  T.eq(db.zones.Duskwood.k, 1)
+  T.eq(db.zones.Duskwood.d, 1)
+end)
+
+T.test("migrate_fresh_no_seed", function()
+  local db = ns.Store.migrate({ ledger = { { t = 1, kind = "kill", zone = "Duskwood" } } })
+  T.eq(db.version, 3)
+  T.eq(db.zones, {})
+  T.eq(ns.Store.migrate(nil).zones, {})
 end)
