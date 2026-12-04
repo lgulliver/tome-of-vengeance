@@ -315,11 +315,14 @@ function O.receive(state, msg, sender, auth, now, senderAuth)
   return event or "updated"
 end
 
-function O.credit(state, field, killer)
+-- A kill with blow == false (not a confirmed killing blow) keeps the streak as it is.
+function O.credit(state, field, killer, blow)
   if not O.isActive(state) or (field ~= "kills" and field ~= "deaths") then return end
   local me = state.me
   me[field] = me[field] + 1
-  me.streak = field == "kills" and (me.streak or 0) + 1 or 0
+  if field == "deaths" then me.streak = 0
+  elseif blow ~= false then me.streak = (me.streak or 0) + 1
+  else me.streak = me.streak or 0 end
   me.best = math.max(me.best or 0, me.streak)
   me.killer = field == "deaths" and killer or ""
 end
