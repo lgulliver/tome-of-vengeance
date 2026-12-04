@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix guild outings ending when you die and release: zoning can briefly report no home group, so the outing now only ends after 10 seconds out of the group while alive. Group roster events and login no longer end an outing on a single reading.
+
 - Organize Settings into General, Sounds, Outing board and Data groups. Centre wrapping checkbox labels, align slider hints, and fix narrow list rows and Outing navigation/summary tiles. Add layout smoke audits across all pages and the floating board.
 
 - Add separate Killing Spree, Rampage, Unstoppable and Godlike sound pickers for personal and guildmate tier-up toasts. Preserve the previous spree choice across all four tiers when upgrading; spree-ended toasts remain silent.

@@ -209,9 +209,22 @@ function App.startOuting()
   App.refreshOuting("started")
 end
 
+-- Zoning (releasing after a death, entering an instance) can briefly report no
+-- home group, so the group only counts as left once it stays missing for
+-- GROUP_GRACE seconds while alive.
+local groupGoneSince
+local function groupGone(now)
+  if C.groupChannel() or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
+    groupGoneSince = nil
+    return false
+  end
+  groupGoneSince = groupGoneSince or now
+  return now - groupGoneSince >= O.GROUP_GRACE
+end
+
 local function retryStops(now)
   local state = outing
-  if not C.groupChannel() then state.pendingStops = nil; return end
+  if not C.groupChannel() then return end
   for id, pending in pairs(state.pendingStops or {}) do
     if now - pending.attemptedAt >= O.HEARTBEAT then
       pending.attemptedAt = now
@@ -242,12 +255,16 @@ end
 local function outingTick()
   if not App.db then return end
   local state, now = outing, C.outingTime()
+  local gone = groupGone(now)
+  if gone then state.pendingStops = nil end
   retryStops(now)
   if grudgeDirty and (not grudgeSavedAt or now - grudgeSavedAt >= 10) then saveGrudges() end
   if O.isActive(state) then
     if not C.groupChannel() then
-      O.leaveGroup(state, now)
-      App.refreshOuting("ended")
+      if gone then
+        O.leaveGroup(state, groupGoneSince)
+        App.refreshOuting("ended")
+      end
       return
     end
     if O.tick(state, now) then App.refreshOuting("ended"); return end
@@ -398,10 +415,12 @@ local function handle(event, ...)
     end
     local state = outing
     if O.isActive(state) then
-      if C.groupChannel() then
-        if O.tick(state, C.outingTime()) then App.refreshOuting("ended")
-        else tally(C.outingTime()); App.refreshOuting("resumed") end
-      else O.leaveGroup(state, C.outingTime()); App.refreshOuting("ended") end
+      -- Group info can lag at login; the ticker ends the outing if the group stays gone.
+      if O.tick(state, C.outingTime()) then App.refreshOuting("ended")
+      else
+        if C.groupChannel() then tally(C.outingTime()) end
+        App.refreshOuting("resumed")
+      end
     end
     combat.playerGUID = C.playerGUID()
     honorKills = C.honorableKills()
@@ -462,11 +481,8 @@ local function handle(event, ...)
       App.refreshOuting(change)
     end
   elseif event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
-    if not C.groupChannel() then outing.pendingStops = nil end
-    if not C.groupChannel() and O.isActive(outing) then
-      O.leaveGroup(outing, C.outingTime())
-      App.refreshOuting("ended")
-    else App.refreshOuting() end
+    -- Leaving is confirmed by the ticker after GROUP_GRACE; roster events can be transient.
+    App.refreshOuting()
   elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
     if not CombatLogGetCurrentEventInfo then return end
     local values = { CombatLogGetCurrentEventInfo() }

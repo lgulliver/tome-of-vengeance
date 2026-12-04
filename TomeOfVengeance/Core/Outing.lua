@@ -1,6 +1,7 @@
 local _, ns = ...
 
-local O = { PREFIX = "TOVOUT", VERSION = 1, THROTTLE = 2, HEARTBEAT = 30, RESEND_START = 120, TIMEOUT = 1800 }
+local O = { PREFIX = "TOVOUT", VERSION = 1, THROTTLE = 2, HEARTBEAT = 30, RESEND_START = 120, TIMEOUT = 1800,
+  GROUP_GRACE = 10 }
 
 local integer, copy = ns.CoreUtil.integer, ns.CoreUtil.copy
 

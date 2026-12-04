@@ -587,7 +587,20 @@ do
   check(ns.Outing.isActive(ns.App.outingState()), "instance group departure preserves home outing")
   env.homeGroup, env.homeRaid = false, false
   env.fire("GROUP_LEFT", 1)
-  check(not ns.Outing.isActive(ns.App.outingState()), "leaving home group ends locally")
+  check(ns.Outing.isActive(ns.App.outingState()), "group loss waits out the grace period")
+  -- Releasing after a death zones you; the group can read as missing meanwhile.
+  env.setAPI("UnitIsDeadOrGhost", function() return true end)
+  env.elapse(30)
+  check(ns.Outing.isActive(ns.App.outingState()), "dead or ghost never ends the outing")
+  env.resetAPI("UnitIsDeadOrGhost")
+  env.elapse(5)
+  env.homeGroup, env.homeRaid = true, true
+  env.elapse(1)
+  env.homeGroup, env.homeRaid = false, false
+  env.elapse(10)
+  check(ns.Outing.isActive(ns.App.outingState()), "brief group loss restarts the grace period")
+  env.elapse(1)
+  check(not ns.Outing.isActive(ns.App.outingState()), "leaving home group ends locally after grace")
   local finalKills = ns.App.outingState().me.kills
   env.fire("COMBAT_LOG_EVENT_UNFILTERED")
   check(ns.App.outingState().me.kills == finalKills and db.total.kills == 3, "personal tracking continues outside outing")
@@ -2457,8 +2470,9 @@ for _, ending in ipairs({ "stop", "timeout", "leave-event", "leave-tick", "E", "
   end
   if ending == "stop" then ns.App.stopOuting(); ns.App.stopOuting()
   elseif ending == "timeout" then env.elapse(ns.Outing.TIMEOUT)
-  elseif ending == "leave-event" then env.homeGroup, env.homeRaid = false, false; env.fire("GROUP_LEFT")
-  elseif ending == "leave-tick" then env.homeGroup, env.homeRaid = false, false; env.elapse(1)
+  elseif ending == "leave-event" then
+    env.homeGroup, env.homeRaid = false, false; env.fire("GROUP_LEFT"); env.elapse(ns.Outing.GROUP_GRACE + 1)
+  elseif ending == "leave-tick" then env.homeGroup, env.homeRaid = false, false; env.elapse(ns.Outing.GROUP_GRACE + 1)
   elseif ending == "E" then receive("E", id, 1); receive("E", id, 2)
   else
     receive(ending, "Bob-Home:999", 1)
@@ -2493,6 +2507,10 @@ for _, restore in ipairs({ "ended", "expired", "ungrouped", "tampered" }) do
   end
   env.TomeOfVengeanceDB = { outing = saved }
   local ns = loadAddon(env)
+  if restore == "ungrouped" then
+    check(#ns.App.db.outingHistory == 0, "ungrouped restore waits for group info")
+    env.elapse(ns.Outing.GROUP_GRACE + 1)
+  end
   check(#ns.App.db.outingHistory == (restore == "tampered" and 0 or 1), restore .. " restore history")
   if restore ~= "tampered" then
     local again = dofile("tests/wow_stub.lua")
