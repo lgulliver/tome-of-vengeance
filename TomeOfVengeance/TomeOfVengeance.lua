@@ -338,6 +338,10 @@ local function handle(event, ...)
     saveGrudges(true)
     saveOuting()
   elseif event == "PLAYER_LOGIN" then
+    local protected = {}
+    for guid in pairs(grudges.open) do protected[guid] = true end
+    local removed = ns.Prune.run(App.db, C.context().now, protected)
+    if removed > 0 then print("Tome of Vengeance: tidied " .. removed .. " old one-off foes.") end
     C.loadSoundPacks()
     if not outingTicker and C_Timer_NewTicker then
       outingTicker = C_Timer_NewTicker(1, function() pcall(outingTick) end)

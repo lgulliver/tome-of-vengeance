@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- At login, tidy old one-off foes when more than 2000 are saved, aiming for 1800. Preserve ledger entries, killer/nemesis marks and open grudges; retain pruned foes' guild totals in an archive.
+
 - Add player-installed OpenPeon / CESP 1.0 sound packs: a source-only Python converter validates untrusted manifests, paths, audio signatures and hashes, converts WAV with ffmpeg, and generates separate WoW addons without distributing audio.
 - Validate pack data at login, add per-pack clip and random-category choices with no immediate repeats, filter unknown files, and fall back to built-in defaults when packs disappear. Cover converter security, pack validation and UI integration in CI.
 

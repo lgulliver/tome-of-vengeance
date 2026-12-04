@@ -105,6 +105,8 @@ Midnight-engine clients (Retail 12.x and Forever) block addons from the combat l
 
 Enemy records are keyed by GUID. Race and class totals receive credit only once that identity is known; later discovery does not retroactively credit earlier kills or deaths. Account history is shared across characters, with per-character breakdowns. The ledger keeps the latest 200 events.
 
+At login, more than 2000 saved foes triggers pruning toward 1800. Only foes with at most one kill/death combined and last seen more than 90 days ago qualify. Ledger references, killer/nemesis marks and open grudges protect foes. Overall totals, race/class counts and titles stay unchanged; archived guild totals remain, without individual member records. A chat line reports how many foes were tidied.
+
 Guild totals only include foes whose guild was seen. Older history and foes whose guild was never captured are not backfilled.
 
 Classic and Forever show races from opposing factions the account has played, plus playable neutral races. Retail shows all playable races.

@@ -87,3 +87,18 @@ T.test("no_db_writes", function()
   T.eq(db, before)
   T.eq(db.guilds, nil)
 end)
+
+T.test("archive_only_guild_listed", function()
+  local db = database()
+  T.eq(db.guildArchive, {})
+  db.guildArchive["Vanguard\tHome"] = { kills = 12, deaths = 3, members = 15 }
+  db.guildArchive["Vanguard\tAway"] = { kills = 2, deaths = 0, members = 2 }
+  local list = ns.Guilds.list(db)
+  T.eq(#list, 2)
+  local group = ns.Guilds.get(db, "Vanguard\tHome")
+  T.eq({ group.name, group.realm, group.kills, group.deaths, group.archived },
+    { "Vanguard", "Home", 12, 3, 15 })
+  T.eq(group.members, {})
+  T.eq(list[1].key, group.key)
+  T.eq(db.guildArchive["Vanguard\tHome"], { kills = 12, deaths = 3, members = 15 })
+end)

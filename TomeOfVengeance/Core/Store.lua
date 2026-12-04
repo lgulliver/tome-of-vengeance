@@ -12,7 +12,7 @@ Store.DEFAULTS = {
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree = "RAID_WARNING" },
   },
   players = {}, races = {}, classes = {}, total = { kills = 0, deaths = 0 },
-  titles = {}, ledger = {}, factionsSeen = {}, outing = {},
+  titles = {}, ledger = {}, guildArchive = {}, factionsSeen = {}, outing = {},
 }
 
 local function fillMissing(target, defaults)

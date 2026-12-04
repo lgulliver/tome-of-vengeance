@@ -593,6 +593,40 @@ local function loadAddon(env, noLibraries)
   return ns
 end
 
+for _, withGrudge in ipairs({ false, true }) do
+  local env = dofile("tests/wow_stub.lua")
+  env.time = function() return 10000000 end
+  local private = {}
+  for _, file in ipairs({ "Util", "Store", "Outing", "Grudges" }) do
+    assert(loadfile("TomeOfVengeance/Core/" .. file .. ".lua"))("TomeOfVengeance", private)
+  end
+  local db = private.Store.migrate({})
+  for i = 1, 2100 do
+    db.players["P" .. i] = { kills = 1, deaths = 0, last = { t = i } }
+  end
+  if withGrudge then
+    local state = private.Grudges.new()
+    check(private.Grudges.create(state, { guid = "P1", name = "Foe" }, "Hero-Home", 1000, true),
+      "create saved open grudge")
+    db.grudges = private.Grudges.save(state)
+  end
+  env.TomeOfVengeanceDB = db
+  local ns = loadAddon(env)
+  local count = 0
+  for _ in pairs(db.players) do count = count + 1 end
+  check(count == 1800, "login prunes 2100 old one-offs to 1800")
+  check((db.players.P1 ~= nil) == withGrudge, "restored open grudge protects oldest foe")
+  if withGrudge then check(ns.App.grudgeState().open.P1, "open grudge restored before pruning") end
+  local lines = 0
+  for _, message in ipairs(env.messages) do
+    if message == "Tome of Vengeance: tidied 300 old one-off foes." then lines = lines + 1 end
+  end
+  check(lines == 1, "login prints one pruning summary")
+  env.fire("PLAYER_LOGIN")
+  check(#env.messages == lines, "no pruning message when under cap")
+  print("PASS smoke Pruning login " .. (withGrudge and "protected grudge" or "one-offs"))
+end
+
 do
   local env = dofile("tests/wow_stub.lua")
   local ns = loadAddon(env)

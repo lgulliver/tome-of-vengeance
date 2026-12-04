@@ -9,17 +9,30 @@ end
 
 function Guilds.list(db)
   local groups, list = {}, {}
+  local function groupFor(key, name, realm)
+    local group = groups[key]
+    if not group then
+      group = { key = key, name = name, realm = realm or "Unknown realm", kills = 0, deaths = 0,
+        archived = 0,
+        ctx = { world = { k = 0, d = 0 }, battleground = { k = 0, d = 0 }, arena = { k = 0, d = 0 } },
+        members = {} }
+      groups[key] = group
+      list[#list + 1] = group
+    end
+    return group
+  end
+  for key, archive in pairs(db.guildArchive or {}) do
+    local name, realm = key:match("^(.-)\t(.*)$")
+    local group = groupFor(key, name, realm)
+    group.kills, group.deaths, group.archived = archive.kills, archive.deaths, archive.members
+    for kind, counts in pairs(group.ctx) do
+      local source = archive.ctx and archive.ctx[kind]
+      if source then counts.k, counts.d = source.k, source.d end
+    end
+  end
   for guid, rec in pairs(db.players) do
     if rec.guild then
-      local key = Guilds.key(rec.guild, rec.realm)
-      local group = groups[key]
-      if not group then
-        group = { key = key, name = rec.guild, realm = rec.realm or "Unknown realm", kills = 0, deaths = 0,
-          ctx = { world = { k = 0, d = 0 }, battleground = { k = 0, d = 0 }, arena = { k = 0, d = 0 } },
-          members = {} }
-        groups[key] = group
-        list[#list + 1] = group
-      end
+      local group = groupFor(Guilds.key(rec.guild, rec.realm), rec.guild, rec.realm)
       group.kills = group.kills + rec.kills
       group.deaths = group.deaths + rec.deaths
       for kind, counts in pairs(group.ctx) do
