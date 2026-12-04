@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Organize Settings into General, Sounds, Outing board and Data groups. Centre wrapping checkbox labels, align slider hints, and fix narrow list rows and Outing navigation/summary tiles. Add layout smoke audits across all pages and the floating board.
+
 - Add separate Killing Spree, Rampage, Unstoppable and Godlike sound pickers for personal and guildmate tier-up toasts. Preserve the previous spree choice across all four tiers when upgrading; spree-ended toasts remain silent.
 
 - Replace partial outing history with later final totals after resuming. Count each outing once in standings across local characters, preferring the latest final snapshot and then character name. Skip empty zero-duration legacy results.

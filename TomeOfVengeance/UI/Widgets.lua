@@ -47,6 +47,24 @@ function W.checkbox(host)
   return control
 end
 
+-- Labels share the box centre even when a second line grows the row.
+function W.checkboxRow(host, title, y)
+  local control = W.checkbox(host)
+  control:SetSize(24, 24)
+  local label = text(host, title, 0, 14)
+  label:SetWidth(host:GetWidth() - 56)
+  label:SetWordWrap(true)
+  label:SetMaxLines(2)
+  local height = math.max(24, math.min(34, label:GetStringHeight()))
+  control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, y - (height - 24) / 2)
+  label:ClearAllPoints()
+  label:SetPoint("LEFT", control, "RIGHT", 8, 0)
+  label:SetHeight(height)
+  label:SetJustifyV("MIDDLE")
+  control.label = label
+  return control, height
+end
+
 -- Return the actual Slider so callers retain native SetValue/OnValueChanged semantics.
 function W.slider(host, value, low, high, changed)
   local wrapper = ns.UI.Book.tryRegion(host, "Frame", "MinimalSliderWithSteppersTemplate")
@@ -182,13 +200,16 @@ function W.heading(host, value, y)
   return y - 34
 end
 
-function W.tiles(host, y, entries)
+function W.tiles(host, y, entries, columns)
   host.tiles = {}
-  local width = (host:GetWidth() - 24 - (#entries - 1) * 8) / #entries
+  columns = columns or #entries
   for i, entry in ipairs(entries) do
+    local row = math.floor((i - 1) / columns)
+    local count = math.min(columns, #entries - row * columns)
+    local width = (host:GetWidth() - 24 - (count - 1) * 8) / count
     local tile = region(host, "Frame")
     tile:SetSize(width, 72)
-    tile:SetPoint("TOPLEFT", host, "TOPLEFT", 12 + (i - 1) * (width + 8), y)
+    tile:SetPoint("TOPLEFT", host, "TOPLEFT", 12 + ((i - 1) % columns) * (width + 8), y - row * 88)
     W.inset(tile)
     tile.value = text(tile, tostring(entry.value), -9, 24, entry.color or Theme.TEXT)
     tile.label = text(tile, entry.label:upper(), -46, 12, Theme.MUTED)
@@ -201,7 +222,7 @@ function W.tiles(host, y, entries)
     tile.value:SetWordWrap(false)
     host.tiles[i] = tile
   end
-  return y - 88
+  return y - math.ceil(#entries / columns) * 88
 end
 
 function W.classColor(key)
@@ -267,6 +288,28 @@ function W.iconRow(host, y, entry)
     row.badge = W.badge(row, entry.badge)
     row.badge:SetPoint("TOPLEFT", row, "TOPLEFT", left + row.label:GetWidth() + 4, -3)
   end
+  -- Narrow index panes stack names, counts and details instead of ellipsizing.
+  if host:GetWidth() < 260 then
+    row.label:SetWidth(row:GetWidth() - left)
+    row.label:SetWordWrap(true)
+    row.label:SetHeight(0)
+    local yNext = 4 + row.label:GetStringHeight() + 4
+    if entry.value and entry.value ~= "" then
+      row.count:ClearAllPoints()
+      row.count:SetPoint("TOPLEFT", row, "TOPLEFT", left, -yNext)
+      row.count:SetWidth(row:GetWidth() - left)
+      row.count:SetJustifyH("LEFT")
+      yNext = yNext + 22
+    end
+    if entry.sub and entry.sub ~= "" then
+      row.sub:ClearAllPoints()
+      row.sub:SetPoint("TOPLEFT", row, "TOPLEFT", left, -yNext)
+      row.sub:SetWordWrap(true)
+      row.sub:SetHeight(0)
+      yNext = yNext + row.sub:GetStringHeight() + 4
+    end
+    row:SetHeight(math.max(row:GetHeight(), yNext + 4))
+  end
   row:SetScript("OnClick", entry.onClick)
   return row
 end
@@ -275,7 +318,7 @@ function W.kv(host, y, label, value, muted)
   local row = W.iconRow(host, y, { name = label, value = tostring(value), height = 28,
     nameColor = muted and Theme.MUTED or Theme.TEXT })
   row.sub:Hide()
-  return y - 30
+  return y - row:GetHeight() - 2
 end
 
 function W.badge(parent, value, tone)

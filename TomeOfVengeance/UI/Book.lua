@@ -45,6 +45,8 @@ local function text(parent, value, y, size, color)
   label:SetWidth(parent:GetWidth() - 24)
   label:SetHeight(0)
   label:SetWordWrap(true)
+  label:SetMaxLines(0)
+  label:SetJustifyV("MIDDLE")
   label:SetJustifyH("LEFT")
   label:SetTextColor(unpack(color or Theme.TEXT))
   label:SetText(value)
@@ -243,6 +245,7 @@ function Book.create()
   frame.sidebar:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -54)
   frame.leftPaper, frame.rightPaper = page(frame, 132, 230), page(frame, 372, 496)
   local close = Book.control(frame, "Button", { "UIPanelCloseButton", "UIPanelButtonTemplate" })
+  close:SetSize(28, 28)
   if close.SetText then close:SetText("X") end
   close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4, -4)
   close:SetFrameLevel(frame:GetFrameLevel() + 4)
@@ -260,7 +263,7 @@ function Book.open(section, key)
   frame.activeTitle:SetText(ns.App.db.activeTitle and ns.Titles.name(ns.App.db.activeTitle) or "")
   frame.leftPage, frame.rightPage = content(frame.leftPaper, sameSection), content(frame.rightPaper)
   local def = sections[section]
-  def.buildIndex(frame.leftPage, ns.App.db)
+  def.buildIndex(frame.leftPage, ns.App.db, key)
   def.buildEntry(frame.rightPage, ns.App.db, key)
   for _, entry in ipairs(frame.sidebar.entries) do
     entry.selected:SetShown(entry.id == section)
@@ -329,7 +332,7 @@ function Book.collection(kind, heading)
           onClick = function() Book.open(section, key) end,
         })
         host.rows[#host.rows + 1] = row
-        y = y - 52
+        y = y - row:GetHeight()
       end
       host:SetHeight(math.max(460, -y + 16))
     end,

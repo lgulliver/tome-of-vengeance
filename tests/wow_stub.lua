@@ -52,7 +52,7 @@ local mt = {
 local function newObject(kind, parent)
   local o = {
     _kind = kind, _parent = parent, _children = {},
-    _shown = false, _alpha = 1, _scale = 1,
+    _shown = true, _alpha = 1, _scale = 1,
     _level = (parent and parent._level or 0) + 1,
     _w = 0, _h = 0,
     _scripts = {}, _hooks = {}, _events = {}, _points = {},
@@ -269,7 +269,7 @@ methods.CreateFontString = function(self, name, layer, template)
   fs.GetFontObject = function(self_) return self_._fontObject end
   fs.SetJustifyH = function(self_, j) self_._justify = j end
   fs.SetWordWrap = function(self_, value) self_._wordWrap = value end
-  fs.GetStringWidth = function(self_) return #(tostring(self_._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * 6 end
+  fs.GetStringWidth = function(self_) return env.textMetrics(self_) end
   return fs
 end
 
@@ -326,6 +326,8 @@ env.CreateFrame = function(kind, name, parent, template)
     f:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
   elseif template == "SearchBoxTemplate" then
     f.clearButton = newObject("Button", f)
+    f.clearButton:SetSize(14, 14)
+    f.clearButton:SetPoint("RIGHT", f, "RIGHT", -4, 0)
     f.clearButton:SetScript("OnClick", function() f:SetText("") end)
     f:SetScript("OnTextChanged", function(self)
       self.clearButton:SetShown(self:GetText() ~= "")
@@ -338,7 +340,11 @@ env.CreateFrame = function(kind, name, parent, template)
     f.SetDefaultText = function(self, value) self._text = value end
   elseif template == "MinimalSliderWithSteppersTemplate" then
     f.Slider = newObject("Slider", f)
+    f.Slider:SetPoint("TOPLEFT", f, "TOPLEFT", 16, 0)
+    f.Slider:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 0)
     f.Back, f.Forward = newObject("Button", f), newObject("Button", f)
+    f.Back:SetSize(16, 16); f.Back:SetPoint("LEFT", f, "LEFT", 0, 0)
+    f.Forward:SetSize(16, 16); f.Forward:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     local function step(direction)
       local slider = f.Slider
       slider:SetValue(math.max(slider._min, math.min(slider._max, slider:GetValue() + direction * slider._step)))
@@ -528,5 +534,78 @@ end
 local defaultImpl = {}
 for path, fn in pairs(apiImpl) do defaultImpl[path] = fn end
 function env.resetAPI(path) apiImpl[path] = defaultImpl[path] end
+
+-- Geometry used by layout audits. Coordinates are top-left, y grows downward.
+local fractions = { TOPLEFT = {0, 0}, TOP = {.5, 0}, TOPRIGHT = {1, 0},
+  LEFT = {0, .5}, CENTER = {.5, .5}, RIGHT = {1, .5},
+  BOTTOMLEFT = {0, 1}, BOTTOM = {.5, 1}, BOTTOMRIGHT = {1, 1} }
+function env.plainText(value)
+  return tostring(value or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    :gsub("|T.-|t", "XX"):gsub("|A.-|a", "XX")
+end
+function env.textMetrics(object, width)
+  local size = object._fontSize or (object._fontObject and object._fontObject._size) or 12
+  local longest, lines = 0, 0
+  for line in (env.plainText(object._text) .. "\n"):gmatch("(.-)\n") do
+    local chars = select(2, line:gsub("[^\128-\191]", ""))
+    local measured = chars * size * .55
+    longest = math.max(longest, measured)
+    local count, used = 1, 0
+    if object._wordWrap ~= false and width and width > 0 then
+      for word in line:gmatch("%S+") do
+        local n = select(2, word:gsub("[^\128-\191]", "")) * size * .55
+        if used > 0 and used + size * .55 + n > width then count, used = count + 1, 0 end
+        local pieces = math.max(1, math.ceil(n / width))
+        count, used = count + pieces - 1, (used > 0 and used + size * .55 or 0) + n - (pieces - 1) * width
+      end
+    end
+    lines = lines + count
+  end
+  return longest, lines * size * 1.2, lines
+end
+methods.GetStringHeight = function(self) local _, height = env.textMetrics(self, self._w); return height end
+methods.SetFont = function(self, path, size, flags) self._fontPath, self._fontSize, self._fontFlags = path, size, flags end
+methods.SetJustifyV = function(self, value) self._justifyV = value end
+methods.SetJustifyH = function(self, value) self._justify = value end
+methods.SetWordWrap = function(self, value) self._wordWrap = value end
+methods.SetMaxLines = function(self, value) self._maxLines = value end
+methods.SetFontObject = function(self, value) self._fontObject = value end
+function env.rect(object, visiting)
+  if object == UIParent then return { x = 0, y = 0, w = 1920 * UIParent._scale, h = 1080 * UIParent._scale } end
+  visiting = visiting or {}
+  assert(not visiting[object], "cyclic layout anchor")
+  visiting[object] = true
+  local w, h = object._w, object._h
+  if object._kind == "FontString" then
+    if w == 0 then w = env.textMetrics(object) end
+    if h == 0 then local _, height = env.textMetrics(object, w); h = height end
+  end
+  local scale = object:GetEffectiveScale()
+  w, h = w * scale, h * scale
+  local xs, ys = {}, {}
+  for _, point in ipairs(object._points) do
+    local r = env.rect(point[2], visiting)
+    local own, relative = assert(fractions[point[1]]), assert(fractions[point[3]])
+    xs[#xs + 1] = { own[1], r.x + relative[1] * r.w + point[4] * scale }
+    ys[#ys + 1] = { own[2], r.y + relative[2] * r.h - point[5] * scale }
+  end
+  local function axis(anchors, length)
+    for i = 2, #anchors do
+      if anchors[i][1] ~= anchors[1][1] then
+        length = (anchors[i][2] - anchors[1][2]) / (anchors[i][1] - anchors[1][1])
+        break
+      end
+    end
+    return anchors[1] and anchors[1][2] - anchors[1][1] * length or nil, length
+  end
+  local x, y
+  x, w = axis(xs, w); y, h = axis(ys, h)
+  if not x or not y then
+    local parent = env.rect(object._parent or UIParent, visiting)
+    x, y = x or parent.x, y or parent.y
+  end
+  visiting[object] = nil
+  return { x = x, y = y, w = w, h = h }
+end
 
 return env

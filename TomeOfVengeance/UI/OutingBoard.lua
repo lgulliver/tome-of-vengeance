@@ -136,6 +136,7 @@ local function create()
   Book.text(frame, "Guild Outing", -12, 16, Theme.HEADING):SetWidth(230)
   frame.duration = Book.text(frame, "", -36, 12, Theme.MUTED)
   frame.close = Book.control(frame, "Button", { "UIPanelCloseButton", "UIPanelButtonTemplate" })
+  frame.close:SetSize(28, 28)
   if frame.close.SetText then frame.close:SetText("X") end
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
   frame.close:SetScript("OnClick", function()

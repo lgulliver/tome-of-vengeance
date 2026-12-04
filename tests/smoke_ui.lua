@@ -22,6 +22,27 @@ end
 local function check(value, message) assert(value, message) end
 local function near(a, b) return math.abs(a - b) < 0.01 end
 
+local function settingsGroup(book, group)
+  if book.key == group then return end
+  for _, row in ipairs(book.leftPage.rows) do
+    if row.key == group then row:Click(); return end
+  end
+  error("missing Settings group: " .. group)
+end
+local function settingsControl(book, key)
+  settingsGroup(book, ({ outingBoardEnabled = "board", outingSummary = "board", outingBoardLocked = "board",
+    outingBoardOnlyActive = "board", outingBoardOpacity = "board", outingBoardScale = "board", killFeed = "board" })[key] or "general")
+  return book.rightPage.controls[key]
+end
+local function settingsSound(book, kind)
+  settingsGroup(book, "sounds")
+  return book.rightPage.sounds[kind]
+end
+local function settingsErase(book)
+  settingsGroup(book, "data")
+  return book.rightPage.erase
+end
+
 for _, retail in ipairs({ true, false }) do
   local env = dofile("tests/wow_stub.lua")
   if not retail then
@@ -324,30 +345,30 @@ for _, retail in ipairs({ true, false }) do
   ns.UI.Minimap.button:Click()
   check(not Book.isShown(), "minimap toggles book")
   Book.open("settings")
-  check(book.leftPage.controls.threshold:GetWidth() <= book.leftPage:GetWidth() - 40, "threshold fits narrow pane")
+  check(settingsControl(book, "threshold"):GetWidth() <= book.rightPage:GetWidth() - 24, "threshold fits entry pane")
   for _, key in ipairs({ "alerts", "sound", "minimap" }) do
-    local label = book.leftPage.controls[key].label
-    check(label and label:GetWidth() <= book.leftPage:GetWidth() - 56, "checkbox label fits pane")
+    local label = settingsControl(book, key).label
+    check(label and label:GetWidth() <= book.rightPage:GetWidth() - 56, "checkbox label fits pane")
   end
-  check(book.rightPage.erase._template == "UIPanelButtonTemplate", "settings red Blizzard button")
-  book.leftPage.controls.minimap:Click()
+  check(settingsErase(book)._template == "UIPanelButtonTemplate", "settings red Blizzard button")
+  settingsControl(book, "minimap"):Click()
   check(not db.settings.minimap and not ns.UI.Minimap.button:IsShown(), "minimap setting hides button")
-  book.leftPage.controls.alerts:Click()
+  settingsControl(book, "alerts"):Click()
   check(not db.settings.alerts, "alerts checkbox saved")
-  book.leftPage.controls.sound:Click()
+  settingsControl(book, "sound"):Click()
   check(not db.settings.sound, "sound checkbox saved")
-  book.leftPage.controls.threshold:SetValue(4)
+  settingsControl(book, "threshold"):SetValue(4)
   check(db.settings.nemesisThreshold == 4, "threshold slider saved")
   Book.open("nemeses")
   check(#book.leftPage.rows == 0 and contains(book.leftPage, "No one has bested you thrice. Yet."), "threshold removes nemesis")
   Book.open("settings")
   local oldSound = db.settings.sounds.unlock
-  env.openMenu(book.rightPage.sounds.unlock.select)[2].func()
+  env.openMenu(settingsSound(book, "unlock").select)[2].func()
   check(db.settings.sounds.unlock ~= oldSound, "sound dropdown selects shortlist")
-  book.rightPage.sounds.unlock.play:Click()
+  settingsSound(book, "unlock").play:Click()
   check(sounds[#sounds] == db.settings.sounds.unlock, "preview uses selected sound even muted")
   local warmed = #env.frames
-  for _ = 1, 5 do Book.open("settings") end
+  for _ = 1, 5 do Book.open("settings", "sounds") end
   check(#env.frames == warmed, "settings reuses pooled controls")
   db.ledger[#db.ledger + 1] = { t = 1001, kind = "kill", guid = "E2", zone = "Duskwood", ctxKind = "world" }
   Book.open("ledger")
@@ -361,7 +382,7 @@ for _, retail in ipairs({ true, false }) do
   end
   check(not avenged, "later death removes avenged marker")
   Book.open("settings")
-  book.rightPage.erase:Click()
+  settingsErase(book):Click()
   check(env.popup == "TOMEOFVENGEANCE_RESET" and ns.App.db == db, "erase uses shared confirmation")
   if retail then
     check(env.settingsCategory and env.settingsRegistered, "Retail Settings launcher registered")
@@ -373,8 +394,8 @@ for _, retail in ipairs({ true, false }) do
   env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
   check(ns.App.db.total.kills == 0 and ns.App.db == env.TomeOfVengeanceDB, "confirmed reset")
   check(ns.UI.Minimap.button:IsShown(), "reset restores minimap default")
-  check(book.leftPage.controls.minimap:GetChecked(), "reset refreshes visible controls")
-  book.leftPage.controls.sound:Click()
+  check(settingsControl(book, "minimap"):GetChecked(), "reset refreshes visible controls")
+  settingsControl(book, "sound"):Click()
   check(not ns.App.db.settings.sound and db.settings.sound == false, "controls use replacement database after reset")
   env.SlashCmdList.TOMEOFVENGEANCE("debug")
   check(env.messages[#env.messages]:find("source: combat log", 1, true), "debug registration")
@@ -599,6 +620,222 @@ local function loadAddon(env, noLibraries, beforeLogin)
   return ns
 end
 
+-- Audit real widgets, including scroll content below the viewport. Template-owned
+-- decoration stays outside this tree; addon-created regions are all inspected.
+local function layoutIssues(env, root)
+  local issues, controls, thresholdText = {}, {}, {}
+  local function ancestor(parent, child)
+    while child do
+      if child == parent then return true end
+      child = child:GetParent()
+    end
+    return false
+  end
+  local bounds = env.rect(root)
+  local function report(message) issues[#issues + 1] = message end
+  local function walk(object)
+    if object ~= root and (not object:IsShown() or object:GetAlpha() == 0) then return end
+    local r = env.rect(object)
+    local label = env.plainText(object._text or (object.label and object.label:GetText()) or object._kind)
+    -- Theme borders deliberately bleed 2px outside their frame.
+    local border = object == root.border
+    for _, edge in ipairs(root.edges or {}) do if object == edge then border = true end end
+    if object ~= root and not border then
+      if r.x < bounds.x - .5 or r.x + r.w > bounds.x + bounds.w + .5 then report("horizontal overflow: " .. label) end
+      if r.y + r.h > bounds.y + bounds.h + .5 then report("below content: " .. label) end
+    end
+    if object._kind == "FontString" and label ~= "" then
+      if label:match("^Nemesis threshold:") or label == "2 – 10 deaths" then thresholdText[#thresholdText + 1] = object end
+      local scale = object:GetEffectiveScale()
+      local width, height, lines = env.textMetrics(object, r.w / scale)
+      width, height = width * scale, height * scale
+      if object._wordWrap == false and width > r.w + .5 then report("text truncated: " .. label) end
+      if height > r.h + .5 then report("wrapped text clipped: " .. label) end
+      if object._maxLines and object._maxLines > 0 and lines > object._maxLines then report("too many lines: " .. label) end
+    end
+    if object._kind == "CheckButton" and object.label then
+      local text = env.rect(object.label)
+      if math.abs(text.y + text.h / 2 - r.y - r.h / 2) > 2 then report("checkbox off-centre: " .. label) end
+    end
+    local interactive = object._kind == "CheckButton" or object._kind == "Slider" or object._kind == "DropdownButton"
+      or object._kind == "EditBox" or object._template == "UIDropDownMenuTemplate"
+      or (object._kind == "Button" and object:GetScript("OnClick"))
+    if interactive and r.w > 0 and r.h > 0 then
+      for _, other in ipairs(controls) do
+        local b = other.rect
+        if not ancestor(other.object, object) and not ancestor(object, other.object)
+          and math.min(r.x + r.w, b.x + b.w) - math.max(r.x, b.x) > .5
+          and math.min(r.y + r.h, b.y + b.h) - math.max(r.y, b.y) > .5 then
+          report("controls overlap: " .. label .. " / " .. other.label)
+        end
+      end
+      controls[#controls + 1] = { rect = r, label = label, object = object }
+    end
+    for _, child in ipairs(object._children) do walk(child) end
+  end
+  walk(root)
+  local slider = root.controls and root.controls.threshold
+  if slider and slider:IsShown() then
+    local anchor = slider:GetParent()._template == "MinimalSliderWithSteppersTemplate" and slider:GetParent() or slider
+    for _, text in ipairs(thresholdText) do
+      if math.abs(env.rect(text).x - env.rect(anchor).x) > .5 then report("slider label/hint misaligned: " .. text:GetText()) end
+    end
+  end
+  return issues
+end
+
+-- Prove each audit rule rejects bad geometry, rather than passing vacuously.
+do
+  local env = dofile("tests/wow_stub.lua")
+  local root = env.CreateFrame("Frame", nil, env.UIParent)
+  root:SetSize(200, 120); root:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 10, -20)
+  local function rejects(fragment)
+    for _, issue in ipairs(layoutIssues(env, root)) do if issue:find(fragment, 1, true) then return end end
+    error("audit missed " .. fragment)
+  end
+  local text = root:CreateFontString()
+  text:SetPoint("TOPLEFT", root, "TOPLEFT", 0, 0)
+  text:SetFont("font", 14); text:SetSize(30, 16); text:SetWordWrap(false); text:SetText("Truncated")
+  rejects("text truncated")
+  text:SetWordWrap(true); rejects("wrapped text clipped")
+  text:SetHeight(100); text:SetMaxLines(2); rejects("too many lines")
+  text:Hide()
+  local a = env.CreateFrame("CheckButton", nil, root)
+  a:SetSize(24, 24); a:SetPoint("TOPLEFT", root, "TOPLEFT", 0, 0)
+  a.label = root:CreateFontString()
+  a.label:SetSize(100, 42); a.label:SetPoint("TOPLEFT", a, "TOPRIGHT", 8, -3)
+  rejects("checkbox off-centre")
+  a.label:SetHeight(24); a.label:ClearAllPoints(); a.label:SetPoint("LEFT", a, "RIGHT", 8, 0)
+  check(near(env.rect(a.label).y + 12, env.rect(a).y + 12), "LEFT/RIGHT centre anchors resolve")
+  local b = env.CreateFrame("Slider", nil, root)
+  b:SetSize(40, 20); b:SetPoint("TOPLEFT", root, "TOPLEFT", 10, -10)
+  rejects("controls overlap")
+  b:SetPoint("TOPLEFT", root, "TOPLEFT", 190, -110)
+  rejects("horizontal overflow"); rejects("below content")
+  b:Hide()
+  check(#layoutIssues(env, root) == 0, "hidden violations ignored and corrected geometry passes")
+  local stretch = env.CreateFrame("Frame", nil, root)
+  stretch:SetPoint("TOPLEFT", root, "TOPLEFT", 5, -6)
+  stretch:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -7, 8)
+  local r = env.rect(stretch)
+  check(near(r.x, 15) and near(r.y, 26) and near(r.w, 188) and near(r.h, 106), "two-anchor dimensions resolve")
+  stretch:ClearAllPoints(); stretch:SetSize(20, 10); stretch:SetPoint("CENTER", root, "CENTER", 0, 0)
+  r = env.rect(stretch)
+  check(near(r.x, 100) and near(r.y, 75), "CENTER resolves")
+  stretch:SetScale(.7)
+  r = env.rect(stretch)
+  check(near(r.w, 14) and near(r.h, 7) and near(r.x, 103), "effective scale resolves")
+end
+
+local layoutFailures = {}
+for _, profile in ipairs({ "modern", "legacy", "bare" }) do
+  for _, populated in ipairs({ false, true }) do
+    local env = dofile("tests/wow_stub.lua")
+    if profile == "modern" then env.modernControls() elseif profile == "bare" then env.templates = {} end
+    env.homeGroup, env.homeRaid, env.leader = true, true, true
+    env.roster = { { name = "Hero", guild = true, leader = true } }
+    local ns = loadAddon(env)
+    local Book, db = ns.UI.Book, ns.App.db
+    if populated then
+      db.players.E1 = { name = "Fizz", realm = "ArgentDawn", guild = "Stormwind Defenders", raceFile = "Gnome", classFile = "MAGE",
+        level = 60, kills = 12, deaths = 4, ctx = { world = { k = 12, d = 4 } },
+        first = { t = 100, zone = "Elwynn Forest" }, last = { t = 200, zone = "Elwynn Forest" } }
+      db.players.E2 = { name = "Battlemaster", realm = "ArgentDawn", guild = "Stormwind Defenders",
+        raceFile = "HighmountainTauren", classFile = "DEATHKNIGHT", level = 60, kills = 1, deaths = 8,
+        ctx = { world = { k = 1, d = 8 } } }
+      db.races.Gnome = { kills = 12, deaths = 4, unlockedAt = 100 }
+      db.classes.MAGE = { kills = 12, deaths = 4, unlockedAt = 100 }
+      for _, key in ipairs({ "BloodElf", "Nightborne", "HighmountainTauren" }) do db.races[key] = { kills = 12, deaths = 4, unlockedAt = 100 } end
+      db.classes.DEATHKNIGHT = { kills = 12, deaths = 4, unlockedAt = 100 }
+      db.titles["total:1"], db.titles["race:Gnome:10"] = 100, 100
+      db.ledger = { { guid = "E1", kind = "kill", zone = "Elwynn Forest", t = 200 } }
+      ns.Hotspots.add(db, "Northern Stranglethorn", "The Cape of Stranglethorn", "k", 100)
+      ns.App.startOuting()
+      ns.Outing.credit(ns.App.outingState(), "kills")
+      ns.App.stopOuting()
+      ns.Grudges.create(ns.App.grudgeState(), { guid = "E2", name = "Enemy", classFile = "MAGE" }, "Hero-Home", 1000, true)
+      ns.Grudges.avenge(ns.App.grudgeState(), "E2", "Bob-Home", 1001)
+      ns.Grudges.create(ns.App.grudgeState(), { guid = "E1", name = "Fizz", classFile = "MAGE" }, "Hero-Home", 1002, true)
+    end
+    local function audit(name, root)
+      check(root:IsShown(), "audit target shown: " .. name)
+      for _, issue in ipairs(layoutIssues(env, root)) do
+        layoutFailures[#layoutFailures + 1] = profile .. "/" .. (populated and "populated/" or "empty/") .. name .. ": " .. issue
+      end
+    end
+    local function panes(name)
+      local book = env.TomeOfVengeanceBook
+      audit(name .. "/index", book.leftPage); audit(name .. "/entry", book.rightPage)
+    end
+    for _, section in ipairs({ "settings", "races", "classes", "nemeses", "guilds", "ledger", "hotspots", "titles", "outing" }) do
+      Book.open(section)
+      panes(section)
+      local book = env.TomeOfVengeanceBook
+      if section == "settings" then
+        check(book.rightPage.controls.alerts and book.leftPage.rows[1].selected:IsShown(), "General defaults and highlights")
+        for _, group in ipairs({ "general", "sounds", "board", "data" }) do
+          settingsGroup(book, group)
+          for _, row in ipairs(book.leftPage.rows) do check(row.selected:IsShown() == (row.key == group), "selected group highlight") end
+          if group == "general" then
+            local host = book.rightPage
+            local slider = host.controls.threshold
+            local anchor = profile == "modern" and slider:GetParent() or slider
+            check(near(env.rect(host.thresholdLabel).x, env.rect(anchor).x)
+              and near(env.rect(host.thresholdHint).x, env.rect(anchor).x), "threshold label, slider and hint align")
+          elseif group == "sounds" then
+            for _, pair in pairs(book.rightPage.sounds) do pair.play:Click() end
+          elseif group == "data" then
+            check(book.rightPage.erase ~= nil, "Data contains erase control")
+          end
+          panes("settings/" .. group)
+        end
+        local host = env.CreateFrame("Frame", nil, env.UIParent)
+        host:SetSize(220, 100)
+        local control, height = ns.UI.Widgets.checkboxRow(host, "Mark revenge targets on nameplates", 0)
+        local _, _, lines = env.textMetrics(control.label, control.label:GetWidth())
+        check(lines == 2 and height > 24, "checkbox row grows for two lines")
+        audit("checkbox/wrapped", host)
+      elseif section == "outing" then
+        for _, view in ipairs({ "history", "standings", "grudges" }) do
+          book.leftPage[view]:Click(); panes("outing/" .. view)
+          if view == "history" and #book.leftPage.rows > 0 then book.leftPage.rows[1]:Click(); panes("outing/history/selected") end
+          book.leftPage[view]:Click()
+        end
+      else
+        for _, row in ipairs(book.leftPage.rows or {}) do
+          if row:GetScript("OnClick") then row:Click(); panes(section .. "/selected") end
+        end
+        if book.leftPage.search and (section == "nemeses" or section == "ledger") then
+          Book.open(section); book.leftPage.search:SetText("Fizz"); panes(section .. "/search")
+          if section == "ledger" then Book.ledgerKind = "kill"; Book.refresh(section); panes("ledger/filter") end
+          book.leftPage.search:SetText("no-match"); panes(section .. "/no-results")
+        end
+      end
+    end
+    local Board = ns.UI.OutingBoard
+    Board.toggle(); audit("floating/idle", Board.frame)
+    ns.App.startOuting()
+    if populated then
+      local state = ns.App.outingState()
+      for i = 1, 7 do
+        state.members["Battlemaster" .. i .. "-Home"] = { kills = 10 + i, deaths = i, streak = i, best = i, last = state.startedAt }
+      end
+      Board.refresh()
+    end
+    audit("floating/active", Board.frame)
+    Book.open("outing"); panes("outing/active")
+    for i = 1, 5 do Board.addFeed({ actor = "Battlemaster-Home", enemy = "Battlemaster", classFile = "MAGE",
+      kind = i % 2 == 0 and "k" or "d", at = ns.Compat.outingTime() }) end
+    for _, scale in ipairs({ 70, 100, 150 }) do
+      db.settings.outingBoardScale = scale; Board.refresh(); audit("floating/feed/" .. scale, Board.frame)
+    end
+    ns.App.stopOuting(); Board.toggle(); audit("floating/final", Board.frame)
+  end
+end
+for _, issue in ipairs(layoutFailures) do output("LAYOUT " .. issue) end
+check(#layoutFailures == 0, #layoutFailures .. " layout violations")
+print("PASS smoke layout audit all sections and floating board")
+
 do
   local env = dofile("tests/wow_stub.lua")
   local ok, ns = pcall(loadAddon, env, false, function(addon)
@@ -764,10 +1001,10 @@ do
   check(#env.chat == 0, "summary default sends nothing")
   env.elapse(1)
   Book.open("settings")
-  check(book.leftPage.controls.outingBoardEnabled:GetChecked(), "board setting default enabled")
-  book.leftPage.controls.outingBoardEnabled:Click()
+  check(settingsControl(book, "outingBoardEnabled"):GetChecked(), "board setting default enabled")
+  settingsControl(book, "outingBoardEnabled"):Click()
   check(not board:IsShown(), "board setting immediately hides board")
-  book.leftPage.controls.outingSummary:Click()
+  settingsControl(book, "outingSummary"):Click()
   env.SlashCmdList.TOMEOFVENGEANCE("outing start")
   check(not board:IsShown(), "disabled board does not auto-show")
   env.SlashCmdList.TOMEOFVENGEANCE("outing")
@@ -780,7 +1017,7 @@ do
   check(#env.chat == 1 and env.chat[1].channel == "GUILD", "opt-in local Stop sends summary exactly once")
   check(env.chat[1].text == "Tome of Vengeance outing: 14 kills, 2 deaths in 0h 0m. Top: Member1 (14).", "summary format")
   env.elapse(1)
-  book.leftPage.controls.outingBoardEnabled:Click()
+  settingsControl(book, "outingBoardEnabled"):Click()
   env.SlashCmdList.TOMEOFVENGEANCE("outing start")
   check(board:IsShown(), "new outing auto-shows after previous close")
   env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "E", ns.App.outingState().id, 0, 0, "Bob-Home", 3), "RAID", "Bob-Home")
@@ -911,6 +1148,7 @@ do
   mini:GetScript("OnClick")(mini, "RightButton")
   check(board:IsShown(), "active right click restores board")
   Book.open("settings")
+  settingsGroup(book, "board")
   local controls = book.rightPage.controls
   controls.outingBoardOpacity:SetValue(20)
   check(settings.outingBoardOpacity == 20 and board.fill._color[4] == 0.2, "opacity applies to background live")
@@ -983,7 +1221,7 @@ do
   Book.open("titles")
   db.titles["race:Gnome:1000"] = 1000
   Book.open("titles")
-  check(book.leftPage.rows[1].label._wordWrap and book.leftPage.rows[1].label:GetHeight() >= 32,
+  check(book.leftPage.rows[1].label._wordWrap and env.rect(book.leftPage.rows[1].label).h >= book.leftPage.rows[1].label:GetStringHeight(),
     "earned title names have room to wrap")
   print("PASS smoke Realm display and compact text")
 end
@@ -1060,7 +1298,7 @@ for _, case in ipairs(controlCases) do
     check(scroll:GetVerticalScroll() == 60, profile .. " wheel scroll works")
   end
   for _, key in ipairs({ "alerts", "sound", "minimap", "outingBoardEnabled", "outingSummary", "plateMarkers" }) do
-    local control = book.leftPage.controls[key]
+    local control = settingsControl(book, key)
     check(control ~= nil, profile .. " missing checkbox " .. key)
     check(control._template == (not bare and "UICheckButtonTemplate" or nil), profile .. " checkbox template")
     local old = db.settings[key]
@@ -1068,16 +1306,16 @@ for _, case in ipairs(controlCases) do
     check(db.settings[key] ~= old, profile .. " checkbox saves " .. key)
   end
   for _, key in ipairs({ "outingBoardLocked", "outingBoardOnlyActive" }) do
-    local control = book.rightPage.controls[key]
+    local control = settingsControl(book, key)
     check(control._template == (not bare and "UICheckButtonTemplate" or nil), profile .. " board checkbox template")
     local old = db.settings[key]
     control:Click()
     check(db.settings[key] ~= old, profile .. " board checkbox saves")
   end
-  for _, test in ipairs({ { book.leftPage.controls.threshold, "nemesisThreshold", 6, 2, 10 },
-    { book.rightPage.controls.outingBoardOpacity, "outingBoardOpacity", 35, 20, 100 },
-    { book.rightPage.controls.outingBoardScale, "outingBoardScale", 120, 70, 150 } }) do
-    local slider = test[1]
+  for _, test in ipairs({ { "threshold", "nemesisThreshold", 6, 2, 10 },
+    { "outingBoardOpacity", "outingBoardOpacity", 35, 20, 100 },
+    { "outingBoardScale", "outingBoardScale", 120, 70, 150 } }) do
+    local slider = settingsControl(book, test[1])
     slider:SetValue(test[3])
     check(db.settings[test[2]] == test[3], profile .. " slider saves " .. test[2])
     check(slider._min == test[4] and slider._max == test[5] and slider._step == 1, profile .. " slider range and step")
@@ -1095,7 +1333,7 @@ for _, case in ipairs(controlCases) do
     end
   end
   for _, kind in ipairs({ "unlock", "title", "nemesis" }) do
-    local pair = book.rightPage.sounds[kind]
+    local pair = settingsSound(book, kind)
     local list = ns.Data.Sounds.LIST[kind]
     check(pair.select:GetWidth() <= book.rightPage:GetWidth() - 114, profile .. " picker leaves room for Play")
     if bare then pair.select:Click()
@@ -1112,15 +1350,15 @@ for _, case in ipairs(controlCases) do
     check(#env.sounds > 0, profile .. " sound preview wired")
     check(pair.play._template == (not bare and "UIPanelButtonTemplate" or nil), profile .. " Play template")
   end
-  book.rightPage.erase:Click()
+  settingsErase(book):Click()
   check(env.popup == "TOMEOFVENGEANCE_RESET", profile .. " erase confirmation retained")
+  local picker = settingsSound(book, "unlock").select
   local count = #env.frames
-  local picker = book.rightPage.sounds.unlock.select
-  for _ = 1, 5 do ns.UI.Book.open("settings") end
-  check(#env.frames == count and book.rightPage.sounds.unlock.select == picker, profile .. " controls reused")
+  for _ = 1, 5 do ns.UI.Book.open("settings", "sounds") end
+  check(#env.frames == count and settingsSound(book, "unlock").select == picker, profile .. " controls reused")
   if modern or profile == "partial" then
-    check(book.leftPage.controls.threshold:GetParent()._callbackCount == 1, profile .. " no duplicate slider callbacks")
-    book.leftPage.controls.threshold:SetValue(7)
+    check(settingsControl(book, "threshold"):GetParent()._callbackCount == 1, profile .. " no duplicate slider callbacks")
+    settingsControl(book, "threshold"):SetValue(7)
     check(db.settings.nemesisThreshold == 7, profile .. " rebuilt slider saves")
   end
   if not bare then check(#env.openMenu(picker) == #ns.Data.Sounds.LIST.unlock, profile .. " no duplicate menu entries") end
@@ -1146,7 +1384,7 @@ for _, missing in ipairs(missingCapabilities) do
   ns.UI.Book.open("settings")
   local book, db = env.TomeOfVengeanceBook, ns.App.db
   for _, kind in ipairs({ "unlock", "title", "nemesis" }) do
-    local picker = book.rightPage.sounds[kind].select
+    local picker = settingsSound(book, kind).select
     if picker.label then
       local old = db.settings.sounds[kind]
       picker:Click()
@@ -1159,7 +1397,7 @@ for _, missing in ipairs(missingCapabilities) do
       check(db.settings.sounds[kind] == list[#list].key, missing[1] .. " dropdown saves")
     end
   end
-  book.leftPage.controls.threshold:SetValue(8)
+  settingsControl(book, "threshold"):SetValue(8)
   check(db.settings.nemesisThreshold == 8, missing[1] .. " threshold still saves")
   print("PASS smoke missing " .. missing[1])
 end
@@ -1230,7 +1468,7 @@ for _, restricted in ipairs({ false, true }) do
   check(icon:GetTexture() == "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8" and marker:GetWidth() == 20,
     "nemesis skull and size")
   ns.UI.Book.open("settings")
-  local controls = env.TomeOfVengeanceBook.leftPage.controls
+  local controls = env.TomeOfVengeanceBook.rightPage.controls
   controls.threshold:SetValue(4)
   check(icon:GetTexture() == "Interface\\Icons\\Ability_DualWield", "threshold changes marker live")
   controls.plateMarkers:Click()
@@ -1713,11 +1951,11 @@ do
   check(spreeAnns()[count + 2].title == "Bob's Killing Spree was ended by Foe-Away", "ended toast names killer")
   ns.UI.Book.open("settings")
   local book = env.TomeOfVengeanceBook
-  check(book.leftPage.controls.spreeAnnounce:GetChecked(), "remote sprees default on")
-  book.leftPage.controls.spreeAnnounce:Click()
+  check(settingsControl(book, "spreeAnnounce"):GetChecked(), "remote sprees default on")
+  settingsControl(book, "spreeAnnounce"):Click()
   env.elapse(10); receive(8, 1, 5, 5, 3)
   check(#spreeAnns() == count + 2, "setting suppresses remote toast")
-  local picker = book.rightPage.sounds.spree3
+  local picker = settingsSound(book, "spree3")
   check(picker, "spree sound dropdown exists")
   env.openMenu(picker.select)[2].func()
   check(ns.App.db.settings.sounds.spree3 == "PVP_THROUGH_QUEUE", "spree sound choice saved")
@@ -1927,7 +2165,7 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
   ns.UI.Book.open("settings")
   local book = env.TomeOfVengeanceBook
   for _, kind in ipairs({ "unlock", "title", "nemesis", "spree3", "spree5", "spree10", "spree15" }) do
-    local pair = book.rightPage.sounds[kind]
+    local pair = settingsSound(book, kind)
     if mode ~= "cycle" then
       local items = env.openMenu(pair.select)
       local found, groups = {}, {}
@@ -1954,7 +2192,7 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
     local raw = "|Ttexture|t|cff112233colour|r|Hitem:1|hlink|h\nline"
     local escaped = "||Ttexture||t||cff112233colour||r||Hitem:1||hlink||h\nline"
     lsm:Register("sound", raw, "Interface\\AddOns\\TestPack\\hostile.ogg")
-    local pair = book.rightPage.sounds.title
+    local pair = settingsSound(book, "title")
     local found
     for _, entry in ipairs(ns.Compat.soundChoices("title")) do
       if type(entry.key) == "table" and entry.key.name == raw then
@@ -1983,14 +2221,14 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
     willPlay = true
     lsm.MediaTable.sound[raw] = nil
     ns.UI.Book.open("settings")
-    pair = book.rightPage.sounds.title
+    pair = settingsSound(book, "title")
     local shown = pair.select.label and pair.select.label:GetText() or pair.select._text
     check(shown and shown:find(escaped, 1, true), "missing LSM selection label escaped")
     local refreshes = 0
-    book.rightPage.sounds.title.select.GenerateMenu = function() refreshes = refreshes + 1 end
+    settingsSound(book, "title").select.GenerateMenu = function() refreshes = refreshes + 1 end
     lsm:Register("sound", "ToV: Late", "Interface\\AddOns\\TestPack\\late.mp3")
     check(refreshes == 1, "LSM registration refreshes existing control once")
-    local picker = book.rightPage.sounds.title.select
+    local picker = settingsSound(book, "title").select
     if mode ~= "cycle" then
       local found
       for _, item in ipairs(env.openMenu(picker)) do if item.text == "ToV: Late" then found = item end end
@@ -2001,7 +2239,7 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
         if ns.App.db.settings.sounds.title.name == "ToV: Late" then break end
       end
     end
-    book.rightPage.sounds.title.play:Click(); check(plays[#plays][1] == "Interface\\AddOns\\TestPack\\late.mp3", "LSM preview resolves name")
+    settingsSound(book, "title").play:Click(); check(plays[#plays][1] == "Interface\\AddOns\\TestPack\\late.mp3", "LSM preview resolves name")
     lsm.MediaTable.sound["ToV: Late"] = nil
     lsm:SetGlobal("sound", "ToV: Test - Clip")
     local soundCount = #env.sounds
@@ -2022,8 +2260,9 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
   env.LibStub = function() error("replaced LibStub") end
   local before = #plays
   ns.App.db.settings.sounds.title = { kind = "custom", slot = 2 }
-  book.rightPage.sounds.title.play:Click()
+  settingsSound(book, "title").play:Click()
   check(#plays == before + 1, "cached file playback API")
+  settingsGroup(book, "board")
   local controls = book.rightPage.controls
   local opacity = controls.outingBoardOpacity
   local scale = controls.outingBoardScale
@@ -2066,7 +2305,7 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-known-file" }) do
   env.fire("PLAYER_LOGIN")
   ns.UI.Book.open("settings")
   for _, kind in ipairs({ "title", "spree3", "spree5", "spree10", "spree15" }) do
-    local pair = env.TomeOfVengeanceBook.rightPage.sounds[kind]
+    local pair = settingsSound(env.TomeOfVengeanceBook, kind)
     if mode == "cycle" then
       for _ = 1, 30 do
         pair.select:Click()
@@ -2432,7 +2671,7 @@ for _, profile in ipairs({ "modern", "bare" }) do
   env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die(); env.fire("PLAYER_DEAD")
   check(#Board.feed == 4 and Board.feed[4].kind == "d", "one own death feed")
   ns.UI.Book.open("settings")
-  local control = env.TomeOfVengeanceBook.rightPage.controls.killFeed
+  local control = settingsControl(env.TomeOfVengeanceBook, "killFeed")
   check(control and control:GetChecked(), "feed checkbox defaults on")
   control:Click()
   check(not Board.frame.feedRows[1]:IsShown(), "feed toggle hides lines")

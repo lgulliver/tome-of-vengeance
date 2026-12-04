@@ -24,10 +24,8 @@ Book.registerSection("titles", {
             height = 44, nameColor = db.activeTitle == id and Theme.HEADING or Theme.TEXT,
             onClick = function() ns.App.db.activeTitle = id; Book.open("titles", id) end,
           })
-          row.label:SetHeight(36)
-          row.label:SetWordWrap(true)
           host.rows[#host.rows + 1] = row
-          y = y - 46
+          y = y - row:GetHeight() - 2
         end
         y = y - 12
       end

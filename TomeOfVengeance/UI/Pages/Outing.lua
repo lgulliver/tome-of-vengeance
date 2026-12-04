@@ -108,14 +108,14 @@ local function seasonPicker(host)
     end
   end
   if not control then
-    control = W.button(host, "", -126, function()
+    control = W.button(host, "", -154, function()
       for i, entry in ipairs(kinds) do
         if entry.key == selected() then choose(kinds[i % #kinds + 1].key); return end
       end
     end)
   end
   control:SetSize(host:GetWidth() - 24, 28)
-  control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -126)
+  control:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -154)
   for _, entry in ipairs(kinds) do
     if entry.key == selected() then
       if control.label then control.label:SetText(entry.label .. " ›")
@@ -156,7 +156,7 @@ local function historyIndex(host, y)
       sub = Board.duration(state) .. " · Rank " .. rank .. (count > 1 and (" · " .. W.name(entry.meName)) or ""),
       onClick = function() selectedHistory = entry.id .. "|" .. entry.meName; Page.refresh() end })
     host.rows[#host.rows + 1] = row
-    y = y - 80
+    y = y - row:GetHeight() - 4
   end
   if #entries == 0 then Book.text(host, "No past outings yet.", y, 13, Theme.MUTED) end
   host:SetHeight(math.max(460, -y + 20))
@@ -198,23 +198,18 @@ Book.registerSection("outing", {
     host.grudges = W.button(host, view == "grudges" and "View outing" or "View grudges", -34, function() switch("grudges") end)
     host.history = W.button(host, view == "history" and "View outing" or "History", -72, function() switch("history") end)
     host.standings = W.button(host, view == "standings" and "View outing" or "Standings", -72, function() switch("standings") end)
-    host.history:SetWidth(112)
-    host.history.label:SetWidth(112)
-    host.standings:ClearAllPoints()
-    host.standings:SetPoint("TOPLEFT", host, "TOPLEFT", 132, -72)
-    host.standings:SetWidth(112)
-    host.standings.label:SetWidth(112)
-    if view == "history" then historyIndex(host, -116); return end
+    host.standings:SetPoint("TOPLEFT", host, "TOPLEFT", 12, -110)
+    if view == "history" then historyIndex(host, -154); return end
     if view == "standings" then seasonPicker(host); return end
     if state.id then
       local _, kills, deaths = snapshot(state)
-      Book.text(host, "Started by " .. W.name(state.starter), -116, 13)
-      indexDuration = Book.text(host, "Duration · " .. Board.duration(state), -140, 13, Theme.MUTED)
-      Book.text(host, "Guild   " .. W.tally(kills, deaths), -164, 13)
+      Book.text(host, "Started by " .. W.name(state.starter), -154, 13)
+      indexDuration = Book.text(host, "Duration · " .. Board.duration(state), -178, 13, Theme.MUTED)
+      Book.text(host, "Guild   " .. W.tally(kills, deaths), -202, 13)
     else
-      Book.text(host, "No outing recorded yet.", -116, 13, Theme.MUTED)
+      Book.text(host, "No outing recorded yet.", -154, 13, Theme.MUTED)
     end
-    local y = state.id and -200 or -152
+    local y = state.id and -238 or -190
     if not ns.App.canManageOuting() then
       host.hint = Book.text(host, "Only the group leader or a raid assistant can start or stop.", y, 13, Theme.MUTED)
       host.hint:SetHeight(62)
@@ -267,7 +262,7 @@ Book.registerSection("outing", {
       { label = "On the board", value = #rows },
       { label = "MVP", value = rows[1] and rows[1].kills > 0 and W.name(rows[1].name) or "—", color = Theme.HEADING },
       { label = "Best spree", value = Board.best(rows), color = Theme.HEADING },
-    })
+    }, 3)
     host.tiles[5].value:SetFontObject(Theme.font(12))
     host.tiles[5].value:SetHeight(30)
     local mvp = host.tiles[4].value

@@ -59,7 +59,7 @@ Book.registerSection("guilds", {
         sub = W.realmLine(group.realm, #group.members .. " met"), value = W.tally(group.kills, group.deaths),
         onClick = function() Book.open("guilds", key) end,
       })
-      y = y - 56
+      y = y - host.rows[#host.rows]:GetHeight() - 4
     end
     host:SetHeight(math.max(460, -y + 20))
   end,

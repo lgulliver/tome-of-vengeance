@@ -91,7 +91,7 @@ Book.registerSection("ledger", {
         })
         row.event = event
         host.rows[#host.rows + 1] = row
-        y = y - 92
+        y = y - row:GetHeight() - 4
       end
     end
     if #host.rows == 0 then

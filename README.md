@@ -60,7 +60,7 @@ Each member broadcasts their own running kills and deaths, using the same record
 
 The floating board also shows the last five outing kill/death events, with class-coloured enemy names, fading out after 60 seconds. This signed feed is display-only; scores, grudges and sprees use their existing recording paths. **Show kill feed** in the floating-board settings hides these lines (default on). Feed sends use the home-group transport and two-second pacing; receivers allow one-second gaps for integer-clock jitter and reject same-second bursts; lost or blocked events are not replayed by heartbeats.
 
-The Tome panes show Blizzard scrollbars when content overflows and support the mouse wheel. Settings uses Blizzard checkboxes, sliders and sound dropdowns, with a Play button beside each sound. Controls select modern or legacy Blizzard templates by availability, falling back to wheel scrolling, sound cycling and textured controls when unavailable. Erase the Tome still asks for confirmation.
+The Tome panes show Blizzard scrollbars when content overflows and support the mouse wheel. Settings lists General, Sounds, Outing board and Data groups on the left, with the selected group’s controls on the right. General opens by default; Data shows saved record counts and Erase the Tome. Settings uses Blizzard checkboxes, sliders and sound dropdowns, with a Play button beside each sound. Controls select modern or legacy Blizzard templates by availability, falling back to wheel scrolling, sound cycling and textured controls when unavailable. Erase the Tome still asks for confirmation.
 
 “Mark revenge targets on nameplates” in Settings is on by default and applies immediately. Markers anchor beside Blizzard's base plate and may sit approximately with replacement nameplate addons. Plates with secret GUIDs are silently skipped on Midnight-engine clients (Retail 12.x and Forever), so markers may be absent in battlegrounds and arenas. Missing nameplate or texture APIs disable affected markers safely.
 
@@ -152,7 +152,7 @@ The converter ships in repository source under `tools/`, excluded from addon rel
 
 ## Custom sounds
 
-Open `/tov settings` to choose and preview unlock, title, nemesis and each of the four spree tier sounds.
+Open `/tov settings` and select **Sounds** to choose and preview unlock, title, nemesis and each of the four spree tier sounds.
 Existing built-in choices remain saved. Each picker offers **Built-in**, **Custom**
 and **Installed packs** groups when available; clients without dropdown support
 cycle through the same choices.

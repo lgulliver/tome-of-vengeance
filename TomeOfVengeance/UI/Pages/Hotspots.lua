@@ -39,7 +39,7 @@ Book.registerSection("hotspots", {
         key = zone, name = zone, nameColor = Theme.HEADING, value = W.tally(row.k, row.d), height = 30,
         onClick = function() Book.open("hotspots", zone) end,
       })
-      y = y - 32
+      y = y - host.rows[#host.rows]:GetHeight() - 2
     end
     if #host.rows == 0 then Book.text(host, "No blood spilled yet.", y) end
     host:SetHeight(math.max(460, -y + 20))

@@ -68,7 +68,7 @@ Book.registerSection("nemeses", {
         icon = W.classIcon(rec.classFile), sub = identity(rec) .. (rec.level and (" · " .. rec.level) or ""),
         value = W.tally(rec.kills, rec.deaths), onClick = function() Book.open("nemeses", guid) end,
       })
-      y = y - 56
+      y = y - host.rows[#host.rows]:GetHeight() - 4
     end
     host:SetHeight(math.max(460, -y + 20))
   end,
