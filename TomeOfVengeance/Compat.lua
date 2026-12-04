@@ -110,11 +110,15 @@ local function scoreboardBlows(guid)
   end
 end
 
+function Compat.inBattleground()
+  if not IsInInstance then return false end
+  local _, instance = IsInInstance()
+  return instance == "pvp"
+end
+
 -- Your battleground scoreboard killing blows; nil outside battlegrounds or when hidden.
 function Compat.killingBlows()
-  if not IsInInstance then return end
-  local _, instance = IsInInstance()
-  if instance ~= "pvp" then return end
+  if not Compat.inBattleground() then return end
   local blows = scoreboardBlows(Compat.playerGUID())
   if not Compat.isSecret(blows) and type(blows) == "number" then return blows end
 end

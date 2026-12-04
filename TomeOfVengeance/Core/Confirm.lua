@@ -17,21 +17,23 @@ function Confirm.expire(q, clock)
   return expired
 end
 
+-- hold and tick also hand back items that expired meanwhile, so none are lost.
 function Confirm.hold(q, item, clock)
-  Confirm.expire(q, clock)
-  if table.remove(q.spares, 1) then return item end
+  local expired = Confirm.expire(q, clock)
+  if table.remove(q.spares, 1) then return item, expired end
   q.held[#q.held + 1] = { item = item, clock = clock }
+  return nil, expired
 end
 
 function Confirm.tick(q, count, clock)
-  Confirm.expire(q, clock)
+  local expired = Confirm.expire(q, clock)
   local confirmed = {}
   for _ = 1, count do
     local held = table.remove(q.held, 1)
     if held then confirmed[#confirmed + 1] = held.item
     else q.spares[#q.spares + 1] = clock end
   end
-  return confirmed
+  return confirmed, expired
 end
 
 function Confirm.drain(q)

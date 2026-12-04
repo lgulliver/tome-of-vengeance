@@ -2809,12 +2809,45 @@ do
   check(state.me.kills == 11 and state.me.streak == 0, "secret scoreboard credits at once without a spree")
   secretKb = false
 
+  -- A kill held past the window is credited even if another kill arrives first.
+  local heldAt = state.me.kills
+  kill(false)
+  env.skip(5.5)
+  kill(false)
+  check(state.me.kills == heldAt + 1, "new hold settles the expired kill")
+  local asked = requests
+  env.skip(0.5)
+  env.elapse(1)
+  check(requests > asked, "ticker asks for scores again while kills are held")
+  env.elapse(10)
+  check(state.me.kills == heldAt + 2, "both assists credit the outing")
+
+  asked = requests
+  kb = kb + 5
+  env.fire("PLAYER_ENTERING_WORLD")
+  check(requests > asked, "entering a battleground asks for scores")
+  local streak = state.me.streak
+  kill(true)
+  check(state.me.streak == streak + 1, "first blow after entering confirms against the entry baseline")
   ns.App.stopOuting()
   env.fire("PLAYER_ENTERING_WORLD")
   kb = kb + 5
   env.fire("UPDATE_BATTLEFIELD_SCORE")
   for _ = 1, 3 do kill(true) end
   check(#anns == 2 and anns[2].title == "Killing Spree! (3)", "personal spree confirms without an outing")
+  -- Before any score data the scoreboard reads nil; the ticker keeps asking.
+  local blank = true
+  env.C_PvP.GetScoreInfoByPlayerGuid = function(guid)
+    if guid == "ME" and not blank then return { killingBlows = kb } end
+  end
+  env.fire("PLAYER_ENTERING_WORLD")
+  asked = requests
+  env.elapse(2)
+  check(requests > asked, "ticker asks for scores until a baseline exists")
+  blank = false
+  env.fire("UPDATE_BATTLEFIELD_SCORE")
+  for _ = 1, 3 do kill(true) end
+  check(#anns == 3, "sprees start once the scoreboard fills")
   print("PASS smoke Midnight sprees need killing blows")
 end
 

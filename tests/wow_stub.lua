@@ -395,6 +395,9 @@ env.advance = function(seconds)
   end
 end
 
+-- Moves the clock without running tickers, e.g. to reach an event before the next tick.
+env.skip = function(seconds) clock = clock + seconds end
+
 env.elapse = function(seconds)
   for _ = 1, seconds do
     clock = clock + 1

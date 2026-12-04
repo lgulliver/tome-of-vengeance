@@ -279,7 +279,10 @@ end
 local function outingTick()
   if not App.db then return end
   local state, now = outing, C.outingTime()
-  settleBlows(ns.Confirm.expire(blows, GetTime and GetTime() or 0), false)
+  local held = GetTime and GetTime() or 0
+  settleBlows(ns.Confirm.expire(blows, held), false)
+  -- Score data only arrives when asked; keep asking while kills wait or no baseline exists.
+  if #blows.held > 0 or (blowBase == nil and C.inBattleground()) then requestScores(held) end
   local gone = groupGone(now)
   if gone then state.pendingStops = nil end
   retryStops(now)
@@ -388,7 +391,9 @@ local function credit(held, blow)
   blow = blow == true
   if not blow and C.killingBlows() then
     local now = clock()
-    blow = ns.Confirm.hold(blows, true, now) ~= nil
+    local confirmed, expired = ns.Confirm.hold(blows, true, now)
+    settleBlows(expired, false)
+    blow = confirmed ~= nil
     pending = not blow
     requestScores(now)
   end
@@ -583,12 +588,15 @@ local function handle(event, ...)
   elseif event == "UPDATE_BATTLEFIELD_SCORE" then
     local reading = C.killingBlows()
     if reading and blowBase and reading > blowBase then
-      settleBlows(ns.Confirm.tick(blows, reading - blowBase, clock()), true)
+      local confirmed, expired = ns.Confirm.tick(blows, reading - blowBase, clock())
+      settleBlows(expired, false)
+      settleBlows(confirmed, true)
     end
     blowBase = reading
   elseif event == "PLAYER_ENTERING_WORLD" then
     settleBlows(ns.Confirm.drain(blows), false)
-    blowBase = nil
+    blowBase = C.killingBlows()
+    if C.inBattleground() then C.requestScores() end
   elseif event == "DUEL_REQUESTED" then
     ns.CombatLog.setDuel(combat, short((...)))
   elseif event == "DUEL_FINISHED" then
