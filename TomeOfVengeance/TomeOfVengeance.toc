@@ -28,6 +28,7 @@ Core/Search.lua
 Core/Titles.lua
 Core/Record.lua
 Core/Sprees.lua
+Core/Confirm.lua
 Core/Outing.lua
 Core/History.lua
 Core/Grudges.lua
