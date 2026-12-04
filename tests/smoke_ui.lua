@@ -397,8 +397,10 @@ for _, retail in ipairs({ true, false }) do
   check(settingsControl(book, "minimap"):GetChecked(), "reset refreshes visible controls")
   settingsControl(book, "sound"):Click()
   check(not ns.App.db.settings.sound and db.settings.sound == false, "controls use replacement database after reset")
+  local before = #env.messages
   env.SlashCmdList.TOMEOFVENGEANCE("debug")
-  check(env.messages[#env.messages]:find("source: combat log", 1, true), "debug registration")
+  check(env.messages[before + 1]:find("source: combat log", 1, true), "debug registration")
+  check(env.messages[before + 2]:find("target plate", 1, true), "debug explains target plate marker")
 
   local identity = ns.Compat.who("E1", "Fizz-Away")
   check(identity.raceID == 7 and identity.faction == "Alliance" and identity.className == "Mage", "identity metadata")
@@ -513,8 +515,9 @@ do
   ns.UI.Book.open("races", "Gnome")
   check(env.TomeOfVengeanceBook.rightPage.tiles[1].value:GetText() == "2", "restricted race tiles")
 
+  local before = #env.messages
   env.SlashCmdList.TOMEOFVENGEANCE("debug")
-  check(env.messages[#env.messages]:find("source: death recap", 1, true), "debug reports restriction")
+  check(env.messages[before + 1]:find("source: death recap", 1, true), "debug reports restriction")
   print("PASS smoke Restricted")
 end
 -- Additional outing integration profiles follow.
@@ -1449,6 +1452,7 @@ for _, restricted in ipairs({ false, true }) do
   env.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
   local marker, icon = markerFor(env, plate)
   check(marker and marker:IsShown() and icon:IsShown(), "killer marker shown on add")
+  check(ns.UI.Plates.show("nameplate1") == "shown killer", "plate show reports what it drew")
   check(marker:GetParent() == env.UIParent and icon:GetParent() == marker, "marker owns texture outside plate")
   check(#plate._children == 0, "protected plate gets no children")
   check(icon:GetTexture() == "Interface\\Icons\\Ability_DualWield" and marker:GetWidth() == 16, "killer swords and size")

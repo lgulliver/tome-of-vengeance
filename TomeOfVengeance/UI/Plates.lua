@@ -49,32 +49,40 @@ function Plates.hide(unit)
   units[unit] = nil
 end
 
+-- Returns why no marker was shown, or "shown <kind>"; /tov debug prints it.
 function Plates.show(unit)
-  if ns.Compat.isSecret(unit) or not unit then return end
+  if ns.Compat.isSecret(unit) or not unit then return "no unit" end
   Plates.hide(unit)
   local db = ns.App and ns.App.db
-  if not db or not db.settings.plateMarkers then return end
+  if not db or not db.settings.plateMarkers then return "markers off" end
   if not C_NamePlate or type(C_NamePlate.GetNamePlateForUnit) ~= "function"
     or type(UnitGUID) ~= "function" or type(UnitIsPlayer) ~= "function"
-    or type(UnitCanAttack) ~= "function" then return end
+    or type(UnitCanAttack) ~= "function" then return "missing API" end
   local guid = UnitGUID(unit)
-  if ns.Compat.isSecret(guid) or not guid then return end
+  if ns.Compat.isSecret(guid) then return "secret GUID" end
+  if not guid then return "no GUID" end
   local player, hostile = UnitIsPlayer(unit), UnitCanAttack("player", unit)
-  if ns.Compat.isSecret(player) or ns.Compat.isSecret(hostile) or not player or not hostile then return end
+  if ns.Compat.isSecret(player) or ns.Compat.isSecret(hostile) then return "secret player/hostile" end
+  if not player or not hostile then return "not a hostile player" end
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
-  if not plate then return end
+  if not plate then return "no plate" end
   -- Anchoring to a forbidden plate raises an error; leave those alone.
-  if plate.IsForbidden and plate:IsForbidden() then return end
+  if plate.IsForbidden and plate:IsForbidden() then return "forbidden plate" end
   local marker = markers[plate]
   hide(marker)
-  local kind = ns.Nemesis.mark(db.players[guid], db.settings.nemesisThreshold)
+  local rec = db.players[guid]
+  local kind = ns.Nemesis.mark(rec, db.settings.nemesisThreshold)
   if not kind and ns.App.grudgeState then
     local state = ns.App.grudgeState()
     if state.open[guid] then kind = "grudge" end
   end
-  if not kind then return end
+  if not kind then
+    return rec and ("no mark (" .. rec.kills .. " kills, " .. rec.deaths .. " deaths)") or "not in the Tome"
+  end
   marker = marker or create(plate)
-  if not marker or not supports(marker.frame, frameMethods) or not supports(marker.texture, textureMethods) then return end
+  if not marker or not supports(marker.frame, frameMethods) or not supports(marker.texture, textureMethods) then
+    return "marker unsupported"
+  end
   if marker.unit then units[marker.unit] = nil end
   marker.unit, units[unit] = unit, marker
   local icon = icons[kind]
@@ -83,6 +91,7 @@ function Plates.show(unit)
   marker.texture:SetTexture(icon[1])
   marker.texture:Show()
   marker.frame:Show()
+  return "shown " .. kind
 end
 
 function Plates.refresh()

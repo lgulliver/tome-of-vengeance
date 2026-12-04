@@ -631,6 +631,12 @@ SlashCmdList.TOMEOFVENGEANCE = function(message)
         .. ", expansion: " .. C.expansion() .. ", source: " .. (cleuRegistered and "combat log" or "death recap + UNIT_DIED")
         .. ", records: " .. count .. ", kills: " .. (App.db and App.db.total.kills or 0)
         .. ", deaths: " .. (App.db and App.db.total.deaths or 0))
+      if UnitGUID and UnitGUID("target") and ns.UI.Plates then
+        local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target")
+        local token = plate and plate.namePlateUnitToken
+        local ok, why = pcall(ns.UI.Plates.show, token or "target")
+        print("Tome of Vengeance: target plate " .. tostring(token) .. ": " .. (ok and tostring(why) or ("error " .. tostring(why))))
+      end
     elseif command == "" then App.toggle() end
   end)
 end
