@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Killing sprees and outing streaks count killing blows only. On Midnight-engine clients (Retail 12.x, Forever), where assists are recorded as kills, a kill advances a spree only when the battleground scoreboard's killing blows rise within 5 seconds; world PvP and arena kills there still count as kills but never advance a spree. Kills, ledger, titles and outing kill totals are unchanged.
+
 - Fix guild outings ending when you die and release: zoning can briefly report no home group, so the outing now only ends after 10 seconds out of the group while alive. Group roster events and login no longer end an outing on a single reading.
 
 - Organize Settings into General, Sounds, Outing board and Data groups. Centre wrapping checkbox labels, align slider hints, and fix narrow list rows and Outing navigation/summary tiles. Add layout smoke audits across all pages and the floating board.

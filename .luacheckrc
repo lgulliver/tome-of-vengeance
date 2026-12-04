@@ -28,6 +28,7 @@ read_globals = {
   "QuestTitleFont", "BackdropTemplateMixin", "CLASS_ICON_TCOORDS",
   "C_ChatInfo", "Enum", "IsInGroup", "IsInRaid", "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",
   "GetNumGroupMembers", "UnitIsInMyGuild", "UnitIsGroupLeader", "UnitIsGroupAssistant",
+  "C_PvP", "GetNumBattlefieldScores", "GetBattlefieldScore", "RequestBattlefieldScoreData",
   "GetServerTime", "GetNormalizedRealmName", "SendChatMessage",
   "C_NamePlate", "GetPVPSessionStats", "UnitIsDeadOrGhost", "C_Texture", "RACE_ICON_TCOORDS", "C_XMLUtil", "ScrollUtil", "MenuUtil",
   "UIDropDownMenu_Initialize", "UIDropDownMenu_AddButton", "UIDropDownMenu_SetSelectedValue",

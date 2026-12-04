@@ -30,6 +30,8 @@ Clients: Retail, Classic Era, Burning Crusade Anniversary, Mists of Pandaria Cla
 - [ ] Random battleground: kills and deaths tagged `battleground`.
 - [ ] Arena (Retail): note whether events arrive or come through as secret values. Best-effort; this does not block release. Only broken open-world tracking on Retail blocks a Retail release.
 - [ ] No Lua errors during a full battleground.
+- [ ] Retail 12.x / Forever battleground: three assists record three kills but no Killing Spree; three killing blows give Killing Spree within about 5 s and raise the outing streak.
+- [ ] Retail 12.x / Forever world PvP: kills record and add to outing kills but never advance a spree.
 
 ## 4. Nemesis
 

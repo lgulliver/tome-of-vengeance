@@ -2752,4 +2752,70 @@ do
   print("PASS smoke live feed pacing and session state")
 end
 
+-- Midnight-engine sprees advance only on battleground scoreboard killing blows.
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.C_Secrets = { HasSecretRestrictions = function() return true end }
+  local honors, kb, secretKb, requests = 0, 7, false, 0
+  env.GetPVPSessionStats = function() return honors end
+  env.issecretvalue = function(value) return value == "SECRET" end
+  env.C_PvP = { GetScoreInfoByPlayerGuid = function(guid)
+    if guid == "ME" then return { killingBlows = secretKb and "SECRET" or kb } end
+  end }
+  env.RequestBattlefieldScoreData = function() requests = requests + 1 end
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true } }
+  local ns = loadAddon(env)
+  strictCalls(env)
+  env.setAPI("IsInInstance", function() return true, "pvp" end)
+  ns.App.startOuting()
+  local state, db = ns.App.outingState(), ns.App.db
+  local anns, show = {}, ns.UI.Toast.show
+  ns.UI.Toast.show = function(ann)
+    if ann.kind == "spree" then anns[#anns + 1] = ann end
+    return show(ann)
+  end
+  local function kill(blow)
+    env.fire("PLAYER_TARGET_CHANGED")
+    env.fire("UNIT_DIED", "E1")
+    honors = honors + 1; env.fire("PLAYER_PVP_KILLS_CHANGED")
+    if blow then kb = kb + 1; env.fire("UPDATE_BATTLEFIELD_SCORE") end
+  end
+  env.fire("UPDATE_BATTLEFIELD_SCORE")
+  check(state.me.kills == 0, "first scoreboard reading only sets the baseline")
+  for _ = 1, 3 do kill(false) end
+  check(db.total.kills == 3 and state.me.kills == 0, "held kills record personally while the outing waits")
+  check(requests > 0, "held kill asks for fresh scores")
+  env.elapse(6)
+  check(state.me.kills == 3 and state.me.streak == 0 and #anns == 0, "assists credit the outing without a spree")
+  for _ = 1, 3 do kill(true) end
+  check(state.me.kills == 6 and state.me.streak == 3, "killing blows advance the outing streak")
+  check(anns[1] and anns[1].title == "Killing Spree! (3)", "killing blows build the spree")
+
+  kill(false)
+  env.setAPI("GetDeathRecapLink", function() return "|cff71d5ff|Hdeath:18|h[You died.]|h" end)
+  env.setAPI("C_DeathRecap.GetRecapEvents", function()
+    return { { sourceGUID = "E2", sourceName = "Foe", sourceFlags = 0x10548, timestamp = 5 } }
+  end)
+  env.die()
+  check(state.me.kills == 7 and state.me.deaths == 1 and state.me.streak == 0, "death settles held kills first")
+
+  env.setAPI("IsInInstance", function() return false, "none" end)
+  for _ = 1, 3 do kill(false) end
+  check(state.me.kills == 10 and state.me.streak == 0 and #anns == 1, "world kills credit at once without a spree")
+  env.setAPI("IsInInstance", function() return true, "pvp" end)
+  secretKb = true
+  kill(false)
+  check(state.me.kills == 11 and state.me.streak == 0, "secret scoreboard credits at once without a spree")
+  secretKb = false
+
+  ns.App.stopOuting()
+  env.fire("PLAYER_ENTERING_WORLD")
+  kb = kb + 5
+  env.fire("UPDATE_BATTLEFIELD_SCORE")
+  for _ = 1, 3 do kill(true) end
+  check(#anns == 2 and anns[2].title == "Killing Spree! (3)", "personal spree confirms without an outing")
+  print("PASS smoke Midnight sprees need killing blows")
+end
+
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

@@ -135,6 +135,30 @@ local function recordHistory(state)
   if H.record(history, state, C.me()) then saveHistory() end
 end
 
+-- Without the combat log only a battleground scoreboard rise confirms a
+-- killing blow, so a kill's outing credit and spree step wait for it briefly.
+local blows, blowBase, scoresAskedAt = ns.Confirm.new(5), nil, nil
+local function stepSpree()
+  local tier = S.kill(spree)
+  App.db.bestSpree = spree.best
+  if tier then App.announce({ { kind = "spree", tier = tier, header = "Tome of Vengeance",
+    title = tier .. "! (" .. spree.streak .. ")" } }) end
+end
+-- Kill and streak rise in one tally, as receivers require.
+local function settleBlows(items, blow)
+  if #items == 0 then return end
+  for _ = 1, #items do
+    O.credit(outing, "kills", nil, blow)
+    if blow then stepSpree() end
+  end
+  saveOuting()
+end
+local function requestScores(now)
+  if scoresAskedAt and now - scoresAskedAt < 1 then return end
+  scoresAskedAt = now
+  C.requestScores()
+end
+
 function App.refreshOuting(event)
   if event == "ended" then recordHistory(outing) end
   if spreeSession ~= outing.id then spreeSession, spreeSeen = outing.id, {} end
@@ -255,6 +279,7 @@ end
 local function outingTick()
   if not App.db then return end
   local state, now = outing, C.outingTime()
+  settleBlows(ns.Confirm.expire(blows, GetTime and GetTime() or 0), false)
   local gone = groupGone(now)
   if gone then state.pendingStops = nil end
   retryStops(now)
@@ -336,6 +361,7 @@ local function recordDeath(result, ctx)
   if enemyName and not enemyName:find("-", 1, true) and who.realm and who.realm ~= "" then
     enemyName = enemyName .. "-" .. who.realm
   end
+  settleBlows(ns.Confirm.drain(blows), false)
   S.death(spree)
   ns.Outing.credit(outing, "deaths", enemyName or "Unknown")
   creditedFeed("d", who)
@@ -354,16 +380,23 @@ local function recapDeath(retry)
   if retry and C_Timer_After then C_Timer_After(1, function() pcall(recapDeath, false) end) end
 end
 
-local function credit(held)
+-- Combat-log kills are killing blows; other kills count towards sprees only
+-- once the battleground scoreboard confirms them.
+local function credit(held, blow)
   local announcements = ns.Record.kill(App.db, held.who, held.ctx)
-  local tier = S.kill(spree)
-  App.db.bestSpree = spree.best
-  ns.Outing.credit(outing, "kills")
+  local pending = false
+  blow = blow == true
+  if not blow and C.killingBlows() then
+    local now = clock()
+    blow = ns.Confirm.hold(blows, true, now) ~= nil
+    pending = not blow
+    requestScores(now)
+  end
+  if not pending then ns.Outing.credit(outing, "kills", nil, blow) end
   creditedFeed("k", held.who)
   saveOuting()
   App.announce(announcements)
-  if tier then App.announce({ { kind = "spree", tier = tier, header = "Tome of Vengeance",
-    title = tier .. "! (" .. spree.streak .. ")" } }) end
+  if blow then stepSpree() end
   local rec = G.avenge(grudges, held.who.guid, grudgeMe(), C.outingTime())
   if rec then queueGrudge(rec); refreshGrudges(); announceGrudge("avenged", rec) else refreshPlates() end
 end
@@ -401,6 +434,7 @@ local function handle(event, ...)
   end
   if not App.db then return end
   if event == "PLAYER_LOGOUT" then
+    settleBlows(ns.Confirm.drain(blows), false)
     saveGrudges(true)
     saveOuting()
     saveHistory()
@@ -509,7 +543,7 @@ local function handle(event, ...)
       else names[ev.sourceGUID] = { name = sourceName, clock = now } end
     end
     local result = ns.CombatLog.handle(combat, ev, now)
-    if result then credit({ who = C.who(result.who.guid, destName), ctx = C.context() }) end
+    if result then credit({ who = C.who(result.who.guid, destName), ctx = C.context() }, true) end
     local F = ns.CombatLog.FLAGS
     local hostilePlayer = F.TYPE_PLAYER + F.CONTROL_PLAYER + F.REACTION_HOSTILE
     for _, party in ipairs({ "source", "dest" }) do
@@ -546,6 +580,15 @@ local function handle(event, ...)
     local gained = honorKills and math.max(kills - honorKills, 0) or 0
     honorKills = kills
     for _, confirmed in ipairs(ns.CombatLog.honorableKills(combat, gained, clock())) do credit(confirmed) end
+  elseif event == "UPDATE_BATTLEFIELD_SCORE" then
+    local reading = C.killingBlows()
+    if reading and blowBase and reading > blowBase then
+      settleBlows(ns.Confirm.tick(blows, reading - blowBase, clock()), true)
+    end
+    blowBase = reading
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    settleBlows(ns.Confirm.drain(blows), false)
+    blowBase = nil
   elseif event == "DUEL_REQUESTED" then
     ns.CombatLog.setDuel(combat, short((...)))
   elseif event == "DUEL_FINISHED" then
@@ -576,6 +619,8 @@ end
 if not cleuRegistered then
   pcall(frame.RegisterEvent, frame, "UNIT_DIED")
   pcall(frame.RegisterEvent, frame, "PLAYER_PVP_KILLS_CHANGED")
+  pcall(frame.RegisterEvent, frame, "UPDATE_BATTLEFIELD_SCORE")
+  pcall(frame.RegisterEvent, frame, "PLAYER_ENTERING_WORLD")
 end
 
 -- No event names the opponent when we issue the challenge ourselves.

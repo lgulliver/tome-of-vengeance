@@ -42,6 +42,10 @@ local UnitIsGroupAssistant = UnitIsGroupAssistant
 local GetServerTime = GetServerTime
 local GetNormalizedRealmName = GetNormalizedRealmName
 local GetPVPSessionStats = GetPVPSessionStats
+local C_PvP = C_PvP
+local GetNumBattlefieldScores = GetNumBattlefieldScores
+local GetBattlefieldScore = GetBattlefieldScore
+local RequestBattlefieldScoreData = RequestBattlefieldScoreData
 
 local globals = _G
 
@@ -82,6 +86,41 @@ function Compat.honorableKills()
   if not GetPVPSessionStats then return end
   local ok, kills = pcall(GetPVPSessionStats)
   if ok and not Compat.isSecret(kills) and type(kills) == "number" then return kills end
+end
+
+local function scoreboardBlows(guid)
+  if C_PvP and C_PvP.GetScoreInfoByPlayerGuid and guid then
+    local ok, info = pcall(C_PvP.GetScoreInfoByPlayerGuid, guid)
+    if ok and type(info) == "table" then return info.killingBlows end
+  end
+  if not GetNumBattlefieldScores then return end
+  local ok, count = pcall(GetNumBattlefieldScores)
+  if not ok or Compat.isSecret(count) or type(count) ~= "number" then return end
+  local me = UnitName and UnitName("player")
+  for i = 1, count do
+    if C_PvP and C_PvP.GetScoreInfo then
+      local found, info = pcall(C_PvP.GetScoreInfo, i)
+      if found and type(info) == "table" and not Compat.isSecret(info.guid) and info.guid == guid then
+        return info.killingBlows
+      end
+    elseif GetBattlefieldScore then
+      local found, name, blows = pcall(GetBattlefieldScore, i)
+      if found and not Compat.isSecret(name) and not Compat.isSecret(me) and name == me then return blows end
+    end
+  end
+end
+
+-- Your battleground scoreboard killing blows; nil outside battlegrounds or when hidden.
+function Compat.killingBlows()
+  if not IsInInstance then return end
+  local _, instance = IsInInstance()
+  if instance ~= "pvp" then return end
+  local blows = scoreboardBlows(Compat.playerGUID())
+  if not Compat.isSecret(blows) and type(blows) == "number" then return blows end
+end
+
+function Compat.requestScores()
+  if RequestBattlefieldScoreData then pcall(RequestBattlefieldScoreData) end
 end
 
 function Compat.who(guid, fallbackName)
