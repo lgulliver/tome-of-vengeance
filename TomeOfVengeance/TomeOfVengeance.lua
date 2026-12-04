@@ -168,6 +168,35 @@ local function tally(now)
   saveOuting()
 end
 
+local feedQueue, feedId, lastFeed = {}, nil, nil
+local function feedTick(now)
+  if feedId ~= outing.id or not O.isActive(outing) then
+    feedQueue, feedId, lastFeed = {}, outing.id, nil
+    return
+  end
+  while feedQueue[1] and now - feedQueue[1].at >= 60 do table.remove(feedQueue, 1) end
+  if not feedQueue[1] or (lastFeed and now - lastFeed < O.THROTTLE) then return end
+  local entry = table.remove(feedQueue, 1)
+  send(O.feedMessage(outing, entry.kind, entry.enemy, entry.classFile))
+  lastFeed = now
+  saveOuting()
+end
+
+local function creditedFeed(kind, who)
+  if not O.isActive(outing) then return end
+  local now = C.outingTime()
+  if feedId ~= outing.id then feedQueue, feedId, lastFeed = {}, outing.id, nil end
+  -- Encode/decode validates and bounds local text exactly like incoming text.
+  local msg = O.feedMessage(outing, kind, who.name or "Unknown", who.classFile)
+  local checked = msg and C.decodeOuting(C.encodeOuting(msg), C.me())
+  if not checked then return end
+  local entry = { actor = C.me(), kind = kind, enemy = checked.enemyName, classFile = checked.classFile, at = now }
+  if ns.UI.OutingBoard then pcall(ns.UI.OutingBoard.addFeed, entry) end
+  feedQueue[#feedQueue + 1] = entry
+  if #feedQueue > 5 then table.remove(feedQueue, 1) end
+  feedTick(now)
+end
+
 function App.startOuting()
   if not C.groupChannel() then print("Tome of Vengeance: Join a home party or raid to start an outing."); return end
   if not App.canManageOuting() then print("Tome of Vengeance: Only the group leader or a raid assistant can start the outing."); return end
@@ -234,6 +263,7 @@ local function outingTick()
       if changed then App.refreshOuting() end
     end
   end
+  feedTick(now)
   if ns.UI.OutingBoard then pcall(ns.UI.OutingBoard.tick) end
   if ns.UI.OutingPage then pcall(ns.UI.OutingPage.tick) end
 end
@@ -291,6 +321,7 @@ local function recordDeath(result, ctx)
   end
   S.death(spree)
   ns.Outing.credit(outing, "deaths", enemyName or "Unknown")
+  creditedFeed("d", who)
   saveOuting()
   App.announce(announcements)
   local rec = G.create(grudges, { guid = result.who.guid, name = enemyName, classFile = who.classFile },
@@ -311,6 +342,7 @@ local function credit(held)
   local tier = S.kill(spree)
   App.db.bestSpree = spree.best
   ns.Outing.credit(outing, "kills")
+  creditedFeed("k", held.who)
   saveOuting()
   App.announce(announcements)
   if tier then App.announce({ { kind = "spree", header = "Tome of Vengeance",
@@ -397,6 +429,14 @@ local function handle(event, ...)
     local msg = C.decodeOuting(text, sender)
     if not msg then return end
     local state = outing
+    if msg.kind == "K" then
+      local entry = O.receiveFeed(state, msg, sender, C.senderAuth(sender), C.outingTime())
+      if entry then
+        saveOuting()
+        if ns.UI.OutingBoard then pcall(ns.UI.OutingBoard.addFeed, entry) end
+      end
+      return
+    end
     state.meName = C.me()
     local old = state.id == msg.id and state.members and state.members[sender]
     local before = old and old.streak or 0
@@ -538,6 +578,7 @@ if StaticPopupDialogs then
       TomeOfVengeanceDB = ns.Store.migrate({})
       App.db, sightings, names = TomeOfVengeanceDB, {}, {}
       outing, lastTally, lastPayload, sendingId = {}, nil, nil, nil
+      feedQueue, feedId, lastFeed = {}, nil, nil
       history = { outingHistory = {} }
       H.seal(history)
       saveHistory()

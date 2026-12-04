@@ -417,3 +417,97 @@ T.test("rereview_restored_outing_does_not_time_out_immediately", function()
   T.eq(O.tick(s, 100 + O.TIMEOUT + 5), nil, "first tick after restore starts the inactivity clock")
   T.eq(O.tick(s, 100 + 2 * O.TIMEOUT + 10), "ended")
 end)
+
+local function feedPair()
+  local actor, receiver = {}, {}
+  O.start(actor, "Bob-Home", 100)
+  O.start(receiver, "Hero-Home", 99)
+  O.receive(receiver, packet("T", actor.id, 100, 0, 0, 2), "Bob-Home", leader, 100)
+  actor.seq = 2
+  return actor, receiver
+end
+local function feedPacket(actor, kind, enemy, class)
+  return O.decode(O.encode(O.feedMessage(actor, kind or "k", enemy or "Goma", class or "MAGE"), "Bob-Home"), "Bob-Home")
+end
+T.test("feed_roundtrip", function()
+  T.ok(type(O.feedMessage) == "function", "feed message API missing")
+  local actor, receiver = feedPair()
+  local msg = feedPacket(actor)
+  T.eq(msg.kind, "K")
+  T.eq(O.receiveFeed(receiver, msg, "Bob-Home", guild, 101),
+    { actor = "Bob-Home", kind = "k", enemy = "Goma", classFile = "MAGE", at = 101 })
+end)
+T.test("feed_wrong_outing_dropped", function()
+  local actor, receiver = feedPair()
+  receiver.id = "Hero-Home:99"
+  T.eq(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 101), nil)
+end)
+T.test("feed_non_member_dropped", function()
+  local actor, receiver = feedPair()
+  receiver.members = {}
+  T.eq(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 101), nil)
+end)
+T.test("feed_replay_dropped", function()
+  local actor, receiver = feedPair()
+  local msg = feedPacket(actor)
+  T.ok(O.receiveFeed(receiver, msg, "Bob-Home", guild, 101))
+  T.eq(O.receiveFeed(receiver, msg, "Bob-Home", guild, 104), nil)
+  T.eq(O.receive(receiver, packet("T", actor.id, 100, 0, 0, msg.seq), "Bob-Home", guild, 104), nil)
+end)
+T.test("feed_rate_capped", function()
+  local actor, receiver = feedPair()
+  T.ok(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 101))
+  local msg = feedPacket(actor, "d")
+  local before = ns.CoreUtil.copy(receiver)
+  T.eq(O.receiveFeed(receiver, msg, "Bob-Home", guild, 101), nil)
+  T.eq(receiver, before)
+  T.ok(O.receiveFeed(receiver, msg, "Bob-Home", guild, 103))
+end)
+T.test("feed_never_changes_tally", function()
+  local actor, receiver = feedPair()
+  local me, members, last = ns.CoreUtil.copy(receiver.me), ns.CoreUtil.copy(receiver.members), receiver.lastOther
+  T.ok(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 101))
+  T.eq(receiver.me, me); T.eq(receiver.members, members); T.eq(receiver.lastOther, last)
+end)
+T.test("feed_truncates_long_name", function()
+  local actor = feedPair()
+  local text = O.encode(O.feedMessage(actor, "k", string.rep("é", 200), "MAGE"), "Bob-Home")
+  T.ok(#text <= 255)
+  local msg = O.decode(text, "Bob-Home")
+  T.ok(msg and #msg.enemyName > 0 and #msg.enemyName % 2 == 0)
+end)
+T.test("feed_rejects_unsafe_and_forged_fields", function()
+  local actor, receiver = feedPair()
+  for _, bad in ipairs({ "x|cffff0000", "x\n", "x\0", "x\127", "|Hitem:1|h" }) do
+    T.eq(O.feedMessage(actor, "k", bad, "MAGE"), nil)
+    T.eq(O.feedMessage(actor, "k", "Goma", bad), nil)
+    local fields = { "K", "1", actor.id, "k", bad, "MAGE", "3" }
+    local sig = ns.OutingIntegrity.sign("Bob-Home", unpack(fields))
+    T.eq(O.decode(table.concat(fields, "|") .. "|" .. sig, "Bob-Home"), nil)
+  end
+  local msg = feedPacket(actor)
+  T.eq(O.receiveFeed(receiver, msg, "Bob-Home", { guild = false }, 101), nil)
+  msg.enemyName = "Forged"
+  T.eq(O.receiveFeed(receiver, msg, "Bob-Home", guild, 101), nil)
+  msg = feedPacket(actor)
+  receiver.endedAt = 101
+  T.eq(O.receiveFeed(receiver, msg, "Bob-Home", guild, 102), nil)
+end)
+
+T.test("feed_decode_rejects_signed_unsafe_class_and_invalid_kind", function()
+  for _, class in ipairs({ "MAGE\n", "MAGE\127", "|cffffffff" }) do
+    local fields = { "K", "1", "Bob-Home:100", "k", "Goma", class, "3" }
+    local sig = ns.OutingIntegrity.sign("Bob-Home", unpack(fields))
+    T.eq(O.decode(table.concat(fields, "|") .. "|" .. sig, "Bob-Home"), nil)
+  end
+  local actor = feedPair()
+  T.eq(O.feedMessage(actor, "T", "Goma", "MAGE"), nil)
+  local text = O.encode(O.feedMessage(actor, "k", "Goma", "MAGE"), "Bob-Home")
+  T.eq(O.decode(text, "Imposter-Home"), nil)
+end)
+T.test("feed_idle_time_does_not_allow_flood", function()
+  local actor, receiver = feedPair()
+  T.ok(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 101))
+  T.ok(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 161))
+  T.eq(O.receiveFeed(receiver, feedPacket(actor), "Bob-Home", guild, 161), nil)
+end)

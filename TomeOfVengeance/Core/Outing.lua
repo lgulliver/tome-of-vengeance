@@ -27,6 +27,40 @@ local function normalized(sender)
   if type(sender) == "string" then return (sender:gsub("%s", "")) end
 end
 
+local function feedField(value, empty)
+  return type(value) == "string" and (empty or value ~= "")
+    and not value:find("|", 1, true) and not value:find("[%c]")
+end
+
+local function validFeed(msg)
+  return type(msg) == "table" and msg.kind == "K" and identity(msg.id) ~= nil
+    and (msg.event == "k" or msg.event == "d") and feedField(msg.enemyName)
+    and feedField(msg.classFile, true) and integer(msg.seq)
+end
+
+local function feedFields(msg, sender)
+  return { normalized(sender), "K", "1", msg.id, msg.event, msg.enemyName,
+    msg.classFile, string.format("%.0f", msg.seq) }
+end
+
+local function encodeFeed(msg, sender)
+  if not validFeed(msg) or not normalized(sender) then return end
+  local wire = copy(msg)
+  local function encode()
+    local fields = feedFields(wire, sender)
+    return table.concat(fields, "|", 2) .. "|" .. ns.OutingIntegrity.sign(unpack(fields))
+  end
+  local text = encode()
+  if #text > 255 then
+    local size = math.max(0, #wire.enemyName - (#text - 255))
+    while size > 0 and wire.enemyName:byte(size + 1) and wire.enemyName:byte(size + 1) >= 128
+      and wire.enemyName:byte(size + 1) < 192 do size = size - 1 end
+    wire.enemyName = wire.enemyName:sub(1, size)
+    text = encode()
+  end
+  if #text <= 255 and validFeed(wire) then return text end
+end
+
 local function valid(msg)
   if type(msg) ~= "table" then return false end
   local starter, stamp = identity(msg.id)
@@ -48,6 +82,7 @@ local function signature(msg, sender)
 end
 
 function O.encode(msg, sender)
+  if type(msg) == "table" and msg.kind == "K" then return encodeFeed(msg, sender) end
   if not valid(msg) or not normalized(sender) then return end
   local wire = {}
   for k, v in pairs(msg) do wire[k] = v end
@@ -73,6 +108,13 @@ function O.decode(text, sender)
   if type(text) ~= "string" or #text > 255 or not normalized(sender) then return end
   local fields = {}
   for value in (text .. "|"):gmatch("([^|]*)|") do fields[#fields + 1] = value end
+  if fields[1] == "K" then
+    if #fields ~= 8 or fields[2] ~= "1" or not fields[7]:match("^%d+$") then return end
+    local msg = { kind = "K", id = fields[3], event = fields[4], enemyName = fields[5],
+      classFile = fields[6], seq = tonumber(fields[7]), sig = fields[8] }
+    if validFeed(msg) and ns.OutingIntegrity.verify(msg.sig, unpack(feedFields(msg, sender))) then return msg end
+    return
+  end
   local tally = fields[1] == "T"
   if #fields ~= (tally and 11 or 8) or fields[2] ~= "1" then return end
   if tally and (not fields[8]:match("^%d+$") or not fields[9]:match("^%d+$")) then return end
@@ -149,11 +191,37 @@ function O.message(state, kind)
     streak = state.me.streak or 0, best = state.me.best or 0, killer = state.me.killer or "" }
 end
 
+function O.feedMessage(state, kind, enemyName, classFile)
+  local msg = { kind = "K", id = state.id, event = kind, enemyName = enemyName,
+    classFile = classFile or "", seq = (state.seq or 0) + 1 }
+  if not O.isActive(state) or not validFeed(msg) then return end
+  state.seq = msg.seq
+  return msg
+end
+
+function O.receiveFeed(state, msg, sender, auth, now)
+  sender = normalized(sender)
+  if not O.isActive(state) or not validFeed(msg) or msg.id ~= state.id
+    or not sender or sender == state.meName or not auth or not auth.guild
+    or not state.members or not state.members[sender]
+    or not ns.OutingIntegrity.verify(msg.sig, unpack(feedFields(msg, sender))) then return end
+  local seq = state.sequences and state.sequences[sender] or 0
+  if msg.seq <= seq then return end
+  local rate = state.feedRates and state.feedRates[sender]
+  if rate and now - rate < O.THROTTLE then return end
+  state.feedRates = state.feedRates or {}
+  state.feedRates[sender] = now
+  state.sequences = state.sequences or {}
+  state.sequences[sender] = msg.seq
+  return { actor = sender, kind = msg.event, enemy = msg.enemyName, classFile = msg.classFile, at = now }
+end
+
 function O.isActive(state) return state.id ~= nil and state.endedAt == nil end
 
 local function begin(state, id, at, now)
   state.id, state.startedAt, state.starter = id, at, identity(id)
   state.endedAt, state.lastOther = nil, now
+  state.feedRates = nil
   state.me, state.members, state.sequences, state.seq = { kills = 0, deaths = 0 }, {}, {}, 0
 end
 

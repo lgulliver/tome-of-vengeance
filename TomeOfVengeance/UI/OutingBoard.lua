@@ -1,9 +1,31 @@
 local _, ns = ...
 
 local Book, Theme, W, O = ns.UI.Book, ns.UI.Theme, ns.UI.Widgets, ns.Outing
-local Board = {}
+local Board = { feed = {} }
 local explicit = false
 ns.UI.OutingBoard = Board
+
+local function safe(value)
+  return type(value) == "string" and not value:find("|", 1, true) and not value:find("[%c]")
+end
+
+function Board.addFeed(entry)
+  if not safe(entry.actor) or not safe(entry.enemy) or not safe(entry.classFile)
+    or (entry.kind ~= "k" and entry.kind ~= "d") then return end
+  local id = ns.App.outingState().id
+  if Board.feedId ~= id then Board.feed, Board.feedId = {}, id end
+  Board.feed[#Board.feed + 1] = ns.CoreUtil.copy(entry)
+  if #Board.feed > 5 then table.remove(Board.feed, 1) end
+  Board.refresh()
+end
+
+local function feedText(entry)
+  local c = W.classColor(entry.classFile)
+  local enemy = string.format("|cff%02x%02x%02x%s|r", math.floor(c[1] * 255),
+    math.floor(c[2] * 255), math.floor(c[3] * 255), W.name(entry.enemy))
+  local actor = W.name(entry.actor)
+  return entry.kind == "k" and (actor .. " slew " .. enemy) or (enemy .. " slew " .. actor)
+end
 
 function Board.duration(state)
   local seconds = math.max(0, (state.endedAt or ns.Compat.outingTime()) - (state.startedAt or ns.Compat.outingTime()))
@@ -130,6 +152,14 @@ local function create()
     frame.rows[i] = W.iconRow(frame, -82 - (i - 1) * 28, { height = 26, value = "0 / 0", valueWidth = 88 })
     frame.rows[i].sub:Hide()
   end
+  frame.feedRows = {}
+  for i = 1, 5 do
+    local row = Book.text(frame, "", 0, 12)
+    row:SetWidth(282)
+    row:SetWordWrap(false)
+    row:Hide()
+    frame.feedRows[i] = row
+  end
   frame.total = Book.text(frame, "", -240, 13, Theme.TEXT)
   frame.stop = W.button(frame, "Stop", -270, function() ns.App.stopOuting() end)
   frame.final = CreateFrame("Frame", nil, frame)
@@ -148,6 +178,12 @@ function Board.refresh(event)
   if event then explicit = false end
   local state, settings = ns.App.outingState(), ns.App.db.settings
   local frame = create()
+  if Board.feedId ~= state.id or event == "reset" then Board.feed, Board.feedId = {}, state.id end
+  local now = ns.Compat.outingTime()
+  for i = #Board.feed, 1, -1 do
+    if now - Board.feed[i].at >= 60 then table.remove(Board.feed, i) end
+  end
+  for _, row in ipairs(frame.feedRows) do row:Hide() end
   if event == "started" or event == "joined" then settings.outingBoard.shown = settings.outingBoardEnabled end
   if event == "resumed" and settings.outingBoard.shown == nil then settings.outingBoard.shown = settings.outingBoardEnabled end
   local active = O.isActive(state)
@@ -182,6 +218,17 @@ function Board.refresh(event)
     frame.total:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y)
     frame.total:SetText("Guild   " .. W.tally(kills, deaths))
     frame.total:Show()
+    local feedCount = settings.killFeed and #Board.feed or 0
+    for i = 1, feedCount do
+      local row, entry = frame.feedRows[i], Board.feed[i]
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y - 26 - (i - 1) * 18)
+      row:SetText(feedText(entry))
+      row:SetTextColor(unpack(entry.kind == "k" and Theme.KILL or Theme.DEATH))
+      row:SetAlpha(math.min(1, (60 - (now - entry.at)) / 10))
+      row:Show()
+    end
+    y = y - (feedCount > 0 and (feedCount * 18 + 4) or 0)
     frame.stop:ClearAllPoints()
     frame.stop:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y - 28)
     Board.enabled(frame.stop, ns.App.canManageOuting())
@@ -201,8 +248,8 @@ function Board.refresh(event)
 end
 
 function Board.tick()
-  if Board.frame and O.isActive(ns.App.outingState()) then
-    Board.frame.duration:SetText(Board.duration(ns.App.outingState()))
+  if Board.frame then
+    Board.refresh()
   end
 end
 

@@ -531,10 +531,15 @@ do
   env.fire("COMBAT_LOG_EVENT_UNFILTERED")
   env.elapse(2)
   check(ns.Outing.decode(env.sent[#env.sent].text, "Hero-Home").kills == 1, "recorded kill syncs within throttle")
-  local count = #env.sent
+  local function tallyCount()
+    local count = 0
+    for _, wire in ipairs(env.sent) do if wire.text:sub(1, 2) == "T|" then count = count + 1 end end
+    return count
+  end
+  local count = tallyCount()
   env.fire("COMBAT_LOG_EVENT_UNFILTERED")
   env.elapse(1)
-  check(#env.sent == count, "changed tally throttled")
+  check(tallyCount() == count, "changed tally throttled")
   env.elapse(1)
   check(ns.Outing.decode(env.sent[#env.sent].text, "Hero-Home").kills == 2, "pending tally sends after throttle")
   env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, "T", id, 3, 1, "Bob-Home"), "RAID", "Bob-Home")
@@ -2304,6 +2309,110 @@ do
   ns.App.startOuting(); ns.App.stopOuting()
   check(#ns.App.db.outingHistory == 1 and ns.History.standings(ns.App.db)[1].kills == 0, "reset clears live history")
   print("PASS smoke History saved isolation and reset")
+end
+
+-- Live feed uses real credit, signed transport and board widgets.
+for _, profile in ipairs({ "modern", "bare" }) do
+  local env = dofile("tests/wow_stub.lua")
+  if profile == "modern" then env.modernControls() else env.templates = {} end
+  env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true },
+    { name = "Pug", guild = false } }
+  local ns = loadAddon(env)
+  ns.App.startOuting()
+  local O, state, Board = ns.Outing, ns.App.outingState(), ns.UI.OutingBoard
+  check(type(Board.feed) == "table", "live feed memory missing")
+  env.fire("CHAT_MSG_ADDON", O.PREFIX, outingWire(ns, "T", state.id, 0, 0, "Bob-Home", 1), "RAID", "Bob")
+  local remote = { id = state.id, seq = 1, endedAt = nil }
+  local function receive(kind, enemy, class, sender, channel)
+    local msg = O.feedMessage(remote, kind, enemy, class)
+    env.fire("CHAT_MSG_ADDON", O.PREFIX, O.encode(msg, sender or "Bob-Home"), channel or "RAID", sender or "Bob")
+  end
+  receive("k", "Goma-Home", "MAGE")
+  check(#Board.feed == 1 and Board.frame.feedRows[1]:GetText():find("Bob slew", 1, true), "remote feed rendered")
+  local text = Board.frame.feedRows[1]:GetText()
+  check(text:find("Goma", 1, true) and not text:find("Goma-Home", 1, true) and text:find("|c", 1, true), "enemy class colour and realm")
+  local before = ns.CoreUtil.copy(state.members)
+  receive("d", "Enemy", "WARRIOR")
+  receive("k", "Pug event", "MAGE", "Pug-Home")
+  receive("k", "Wrong channel", "MAGE", "Bob-Home", "INSTANCE_CHAT")
+  check(#Board.feed == 1, "flood, pug and wrong channel ignored")
+  check(ns.CoreUtil.canonical(before) == ns.CoreUtil.canonical(state.members), "feed preserves tally and spree")
+  env.elapse(2)
+  receive("d", "Enemy", "WARRIOR")
+  check(#Board.feed == 2 and Board.frame.feedRows[2]:GetText():find("slew Bob", 1, true), "death direction")
+  env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+  env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  check(#Board.feed == 3 and Board.feed[3].actor == "Hero-Home", "own credited kill shown immediately")
+  env.elapse(2)
+  local sent = 0
+  for _, wire in ipairs(env.sent) do
+    local msg = O.decode(wire.text, "Hero-Home")
+    if msg and msg.kind == "K" then sent = sent + 1; check(wire.channel == "RAID", "feed home transport") end
+  end
+  check(sent == 1, "credited kill sends signed K")
+  env.cleu = { 0, "SWING_DAMAGE", false, "E1", "Fizz", 0x10548, nil, "ME", "Hero", 0x511 }
+  env.fire("COMBAT_LOG_EVENT_UNFILTERED"); env.die(); env.fire("PLAYER_DEAD")
+  check(#Board.feed == 4 and Board.feed[4].kind == "d", "one own death feed")
+  ns.UI.Book.open("settings")
+  local control = env.TomeOfVengeanceBook.rightPage.controls.killFeed
+  check(control and control:GetChecked(), "feed checkbox defaults on")
+  control:Click()
+  check(not Board.frame.feedRows[1]:IsShown(), "feed toggle hides lines")
+  control:Click()
+  check(Board.frame.feedRows[1]:IsShown(), "feed toggle restores lines")
+  for i = 1, 6 do env.elapse(2); receive("k", "Enemy" .. i, "MAGE") end
+  check(#Board.feed == 5 and Board.feed[1].enemy == "Enemy2", "feed keeps latest five")
+  env.elapse(61)
+  check(#Board.feed == 0 and not Board.frame.feedRows[1]:IsShown(), "feed expires after sixty seconds")
+  check(ns.App.db.outing.feed == nil, "feed never saved")
+  ns.App.stopOuting(); env.elapse(1); ns.App.startOuting()
+  check(#Board.feed == 0, "new outing clears feed")
+  print("PASS smoke live feed " .. profile)
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.bit = { band = bit.band, bor = bit.bor, bxor = bit.bxor }
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true } }
+  env.TomeOfVengeanceDB = { settings = { killFeed = false } }
+  local ns = loadAddon(env)
+  check(ns.App.db.settings.killFeed == false, "feed toggle persists across sessions")
+  ns.App.db.settings.killFeed = true
+  ns.App.startOuting()
+  local Board, state = ns.UI.OutingBoard, ns.App.outingState()
+  for _ = 1, 3 do
+    env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+    env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+  end
+  local function feedMessages()
+    local result = {}
+    for _, wire in ipairs(env.sent) do
+      local msg = ns.Outing.decode(wire.text, "Hero-Home")
+      if msg and msg.kind == "K" then result[#result + 1] = msg end
+    end
+    return result
+  end
+  check(#Board.feed == 3 and #feedMessages() == 1, "own burst visible with paced transport")
+  env.elapse(1); check(#feedMessages() == 1, "feed send pacing holds")
+  env.elapse(1); check(#feedMessages() == 2, "feed queue drains after two seconds")
+  env.elapse(2); check(#feedMessages() == 3, "feed queue completes")
+  local seq = 0
+  for _, wire in ipairs(env.sent) do
+    local msg = ns.Outing.decode(wire.text, "Hero-Home")
+    if msg then check(msg.seq > seq, "shared outing sequence remains ordered"); seq = msg.seq end
+  end
+  local count = #Board.feed
+  Board.addFeed({ actor = "Bob-Home", enemy = "|Hitem:1|h", classFile = "MAGE", kind = "k", at = ns.Compat.outingTime() })
+  Board.addFeed({ actor = "Bob-Home", enemy = "Goma", classFile = "MAGE\n", kind = "k", at = ns.Compat.outingTime() })
+  check(#Board.feed == count, "display rejects unsafe text")
+  check(state.me.kills == 3 and state.me.streak == 3, "feed leaves own tally and spree intact")
+  ns.App.stopOuting()
+  env.elapse(61)
+  check(#Board.feed == 0, "ended outing feed still expires")
+  print("PASS smoke live feed pacing and session state")
 end
 
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

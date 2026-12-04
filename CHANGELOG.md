@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a signed, display-only outing kill feed: the floating board shows the latest five kills/deaths for 60 seconds, including your own. Board settings include a Show kill feed toggle (default on).
+
 - Save up to 100 sealed outing results across characters, once per outing and character, including timeout, departure and replacement. Add Outing History final boards and Standings for All time, Last 30 days and This month, with participation counts. Invalid history resets with one notice.
 
 - Add Hotspots after Ledger: rank zones by kills/deaths, with detail tiles, subzone tallies and counting dates. Track new encounters beyond the ledger limit; seed existing saves from retained ledger events after duplicate-death cleanup. Keep up to 50 subzones per zone.

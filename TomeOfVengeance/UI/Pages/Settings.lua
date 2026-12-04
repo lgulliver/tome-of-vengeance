@@ -99,9 +99,10 @@ Book.registerSection("settings", {
     boardSlider(host, db, "outingBoardScale", "Board scale", -474, 70, 150)
     toggle(host, db, "outingBoardLocked", "Lock position", -538, ns.UI.OutingBoard.refresh)
     toggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -578, ns.UI.OutingBoard.refresh)
-    host.erase = button(host, "Erase the Tome", -632, function()
+    toggle(host, db, "killFeed", "Show kill feed", -618, ns.UI.OutingBoard.refresh)
+    host.erase = button(host, "Erase the Tome", -672, function()
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end
     end)
-    host:SetHeight(680)
+    host:SetHeight(720)
   end,
 })

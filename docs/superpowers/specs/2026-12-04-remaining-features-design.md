@@ -52,7 +52,7 @@ Global constraints (unchanged): `Core/` pure; every WoW API feature-detected and
 - New signed message on `TOVOUT`: `K|1|<outingId>|<kind>|<enemyName>|<classFile>|<seq>|<signature>` where kind is `k` (I killed) or `d` (killed me). Sent by the actor's own addon at the moment of its credited kill/death. Same signer, guild/home-group auth, sequence/replay rules and ≤255 bytes (truncate enemy name).
 - Accepted only for the active outing id from a current member; rate-capped per sender (same cap as tallies); feed lines are display-only and never change scores.
 - Floating board shows the last 5 lines under the scoreboard, oldest fading after 60 s: `Bob slew Goma` (kill colour) / `Goma slew Bob` (death colour), class-coloured enemy name. Own events show too.
-- Setting: **Show kill feed** (default on) in the board settings group. Not saved between sessions.
+- Setting: **Show kill feed** (default on) in the board settings group. Feed lines are kept in memory only; the setting is saved.
 
 ## Approaches considered
 
