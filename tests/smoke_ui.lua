@@ -2128,4 +2128,182 @@ for _, profile in ipairs({ "modern", "input", "bare", "no-registry" }) do
   print("PASS smoke Search " .. profile)
 end
 
+-- History must follow every real controller ending path, using live scores only.
+for _, ending in ipairs({ "stop", "timeout", "leave-event", "leave-tick", "E", "S", "T" }) do
+  local env = dofile("tests/wow_stub.lua")
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true, leader = true } }
+  local ns = loadAddon(env)
+  ns.App.startOuting()
+  local state, db = ns.App.outingState(), ns.App.db
+  local id = state.id
+  ns.Outing.credit(state, "kills")
+  db.outing.me.kills = 999 -- SavedVariables must never supply the archived board.
+  local function receive(kind, target, seq)
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", outingWire(ns, kind, target, 0, 0, "Bob-Home", seq), "RAID", "Bob-Home")
+  end
+  if ending == "stop" then ns.App.stopOuting(); ns.App.stopOuting()
+  elseif ending == "timeout" then env.elapse(ns.Outing.TIMEOUT)
+  elseif ending == "leave-event" then env.homeGroup, env.homeRaid = false, false; env.fire("GROUP_LEFT")
+  elseif ending == "leave-tick" then env.homeGroup, env.homeRaid = false, false; env.elapse(1)
+  elseif ending == "E" then receive("E", id, 1); receive("E", id, 2)
+  else
+    receive(ending, "Bob-Home:999", 1)
+    check(#db.outingHistory == 0, "rejected older replacement not archived")
+    receive(ending, "Bob-Home:1001", 2)
+    receive(ending, "Bob-Home:1001", 2)
+  end
+  check(#db.outingHistory == 1, ending .. " records exactly once")
+  check(db.outingHistory[1].id == id and db.outingHistory[1].members["Hero-Home"].kills == 1,
+    ending .. " archives validated live state")
+  check(ns.History.verify(db), ending .. " seals history")
+  if ending ~= "S" and ending ~= "T" then
+    ns.App.refreshOuting("ended")
+    check(#db.outingHistory == 1, ending .. " refresh deduped")
+  end
+  print("PASS smoke History end " .. ending)
+end
+
+for _, restore in ipairs({ "ended", "expired", "ungrouped", "tampered" }) do
+  local env = dofile("tests/wow_stub.lua")
+  local saved = { id = "Hero-Home:100", startedAt = 100, starter = "Hero-Home", meName = "Hero-Home",
+    lastOther = 100, me = { kills = 7, deaths = 2, best = 3 }, members = {} }
+  if restore == "ended" or restore == "tampered" then saved.endedAt = 200 end
+  saved = sealFixture(saved)
+  if restore == "tampered" then saved.me.kills = 999 end
+  if restore == "expired" then
+    env.homeGroup, env.homeRaid, env.leader = true, true, true
+    env.roster = { { name = "Hero", guild = true, leader = true } }
+    saved.lastOther = 0
+    saved = sealFixture(saved)
+    env.GetServerTime = function() return 2000 end
+  end
+  env.TomeOfVengeanceDB = { outing = saved }
+  local ns = loadAddon(env)
+  check(#ns.App.db.outingHistory == (restore == "tampered" and 0 or 1), restore .. " restore history")
+  if restore ~= "tampered" then
+    local again = dofile("tests/wow_stub.lua")
+    again.TomeOfVengeanceDB = ns.App.db
+    local reloaded = loadAddon(again)
+    check(#reloaded.App.db.outingHistory == 1, restore .. " reload deduped")
+  end
+  print("PASS smoke History restore " .. restore)
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.TomeOfVengeanceDB = { outingHistory = { { id = "forged", members = {} } } }
+  local ns = loadAddon(env)
+  check(#ns.App.db.outingHistory == 0 and ns.History.verify(ns.App.db), "bad history cleared and resealed")
+  local notices = 0
+  for _, message in ipairs(env.messages) do
+    if message:find("outing history failed", 1, true) then notices = notices + 1 end
+  end
+  check(notices == 1, "bad history prints one notice")
+  local again = dofile("tests/wow_stub.lua")
+  again.TomeOfVengeanceDB = ns.App.db
+  loadAddon(again)
+  for _, message in ipairs(again.messages) do check(not message:find("outing history failed", 1, true), "notice not repeated") end
+  check(env.History == nil and env.OutingIntegrity == nil and env.CoreUtil == nil, "signing never global")
+  print("PASS smoke History integrity")
+end
+
+for _, profile in ipairs({ "modern", "legacy", "bare" }) do
+  local env = dofile("tests/wow_stub.lua")
+  if profile == "modern" then env.modernControls() end
+  if profile == "bare" then env.templates = {} end
+  local now = os.time({ year = 2026, month = 12, day = 4, hour = 12 })
+  env.GetServerTime = function() return now end
+  env.time = os.time
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true } }
+  local ns = loadAddon(env)
+  local Book, db = ns.UI.Book, ns.App.db
+  Book.open("outing")
+  local book = env.TomeOfVengeanceBook
+  check(book.leftPage.history and book.leftPage.standings, profile .. " history navigation")
+  book.leftPage.history:Click()
+  check(#book.leftPage.rows == 0 and book.rightPage.prompt, profile .. " history empty state")
+  book.leftPage.history:Click()
+  ns.App.startOuting()
+  ns.Outing.credit(ns.App.outingState(), "kills")
+  ns.App.stopOuting()
+  book.leftPage.history:Click()
+  check(#book.leftPage.rows == 1, profile .. " stopped outing in history")
+  local row = book.leftPage.rows[1]
+  check(row.label:GetText():find("2026-12-04", 1, true), profile .. " history date")
+  check(row.sub:GetText():find("0h 0m", 1, true) and row.sub:GetText():find("Rank 1", 1, true), profile .. " duration and rank")
+  check(not row.sub:GetText():find("Hero", 1, true), profile .. " single character label omitted")
+  row:Click()
+  check(book.rightPage.action == nil and #book.rightPage.rows == 1, profile .. " final board without start/stop")
+  check(book.rightPage.badge.label:GetText() == "FINAL" and book.rightPage.rows[1].label:GetText():find("Hero", 1, true),
+    profile .. " historical leaderboard")
+  local subtitle = book.rightPage.duration:GetText()
+  env.elapse(2)
+  check(book.rightPage.duration:GetText() == subtitle, profile .. " tick preserves historical duration")
+  for _, fixture in ipairs({ { "Alt-Away", now - 10 * 86400 }, { "Hero-Home", now - 50 * 86400 } }) do
+    local state = {}
+    ns.Outing.start(state, fixture[1], fixture[2])
+    ns.Outing.credit(state, "kills"); ns.Outing.credit(state, "kills")
+    ns.Outing.stop(state, fixture[2] + 120)
+    ns.History.record(db, state, fixture[1])
+  end
+  ns.UI.OutingPage.refresh()
+  check(#book.leftPage.rows == 3 and book.leftPage.rows[1].sub:GetText():find("Hero", 1, true), profile .. " multi character labels")
+  book.leftPage.rows[2]:Click()
+  check(book.rightPage.rows[1].label:GetText():find("Alt-Away (you)", 1, true), profile .. " archived character owns row")
+  book.leftPage.standings:Click()
+  check(#book.rightPage.rows == 2, profile .. " standings aggregates characters")
+  check(book.rightPage.rows[1].sub:GetText():find("from 2 outings", 1, true), profile .. " standings outing count")
+  local function selectSeason(label)
+    local picker = book.leftPage.seasonPicker
+    check(picker and picker:IsShown(), profile .. " season dropdown")
+    if picker.label then
+      for _ = 1, 3 do
+        if picker.label:GetText():find(label, 1, true) then return end
+        picker:Click(); picker = book.leftPage.seasonPicker
+      end
+    else
+      for _, item in ipairs(env.openMenu(picker)) do if item.text == label then item.func(); return end end
+    end
+    error("season absent: " .. label)
+  end
+  selectSeason("Last 30 days")
+  check(#book.rightPage.rows == 2 and book.rightPage.rows[1].label:GetText():find("Alt-Away", 1, true), profile .. " last 30 days")
+  selectSeason("This month")
+  check(#book.rightPage.rows == 1 and book.rightPage.rows[1].sub:GetText():find("from 1 outings", 1, true), profile .. " this month")
+  selectSeason("All time")
+  check(#book.rightPage.rows == 2, profile .. " all time restored")
+  book.leftPage.grudges:Click()
+  check(book.rightPage.grudgeRows, profile .. " grudges retained")
+  book.leftPage.grudges:Click()
+  check(book.rightPage.action, profile .. " board retained")
+  for _ = 1, 2 do book.leftPage.history:Click(); book.leftPage.standings:Click(); book.leftPage.standings:Click() end
+  local count = #env.frames
+  for _ = 1, 3 do book.leftPage.history:Click(); book.leftPage.standings:Click(); book.leftPage.standings:Click() end
+  check(#env.frames == count, profile .. " history widgets pooled")
+  print("PASS smoke History UI " .. profile)
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true } }
+  local ns = loadAddon(env)
+  ns.App.startOuting()
+  ns.Outing.credit(ns.App.outingState(), "kills")
+  ns.App.stopOuting()
+  local db = ns.App.db
+  db.outingHistory[1].members["Hero-Home"].kills = 999
+  env.elapse(1)
+  ns.App.startOuting(); ns.App.stopOuting()
+  check(ns.History.verify(db) and #db.outingHistory == 2, "new history sealed")
+  check(ns.History.standings(db)[1].kills == 1, "saved history edits never resealed as live history")
+  env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
+  env.elapse(1)
+  ns.App.startOuting(); ns.App.stopOuting()
+  check(#ns.App.db.outingHistory == 1 and ns.History.standings(ns.App.db)[1].kills == 0, "reset clears live history")
+  print("PASS smoke History saved isolation and reset")
+end
+
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

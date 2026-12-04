@@ -29,6 +29,7 @@ Core/Titles.lua
 Core/Record.lua
 Core/Sprees.lua
 Core/Outing.lua
+Core/History.lua
 Core/Grudges.lua
 Compat.lua
 UI/Theme.lua

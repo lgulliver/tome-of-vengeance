@@ -39,9 +39,10 @@ function App.toggle()
 end
 
 local O, G, S = ns.Outing, ns.Grudges, ns.Sprees
+local H = ns.History
 local spree, spreeSeen, spreeSession = S.new(), {}, nil
 local outingTicker, lastTally, lastPayload, sendingId
-local outing, grudges = {}, G.new()
+local outing, grudges, history = {}, G.new(), { outingHistory = {} }
 local grudgeQueue, grudgeLive, grudgeSession = {}, {}, nil
 local grudgeReady, grudgeLast = 0, nil
 local grudgeDirty, grudgeSavedAt, grudgeAlerts = false, nil, {}
@@ -126,8 +127,16 @@ local function refreshGrudges()
 end
 function App.outingState() return outing end
 local function saveOuting() App.db.outing = O.save(outing) end
+local function saveHistory()
+  App.db.outingHistory = ns.CoreUtil.copy(history.outingHistory)
+  App.db.outingHistorySeal = history.outingHistorySeal
+end
+local function recordHistory(state)
+  if H.record(history, state, C.me()) then saveHistory() end
+end
 
 function App.refreshOuting(event)
+  if event == "ended" then recordHistory(outing) end
   if spreeSession ~= outing.id then spreeSession, spreeSeen = outing.id, {} end
   saveOuting()
   if O.isActive(outing) then
@@ -315,6 +324,13 @@ local function handle(event, ...)
     if ... ~= addon or App.db then return end
     TomeOfVengeanceDB = ns.Store.migrate(TomeOfVengeanceDB or {})
     App.db = TomeOfVengeanceDB
+    if not H.verify(App.db) then
+      App.db.outingHistory = {}
+      print("Tome of Vengeance: outing history failed its integrity check and was reset.")
+    end
+    history = { outingHistory = ns.CoreUtil.copy(App.db.outingHistory) }
+    H.seal(history)
+    saveHistory()
     spree = S.new(App.db.bestSpree)
     local grudgeReset
     grudges, grudgeReset = G.restore(App.db.grudges)
@@ -329,7 +345,8 @@ local function handle(event, ...)
     local reset
     outing, reset = O.restore(saved)
     outing.meName = C.me()
-    if reset then print("Tome of Vengeance: outing tally failed its integrity check and was reset.") end
+    if reset then print("Tome of Vengeance: outing tally failed its integrity check and was reset.")
+    else recordHistory(outing) end
     saveOuting()
     return
   end
@@ -337,6 +354,7 @@ local function handle(event, ...)
   if event == "PLAYER_LOGOUT" then
     saveGrudges(true)
     saveOuting()
+    saveHistory()
   elseif event == "PLAYER_LOGIN" then
     local protected = {}
     for guid in pairs(grudges.open) do protected[guid] = true end
@@ -351,7 +369,7 @@ local function handle(event, ...)
       if C.groupChannel() then
         if O.tick(state, C.outingTime()) then App.refreshOuting("ended")
         else tally(C.outingTime()); App.refreshOuting("resumed") end
-      else O.leaveGroup(state, C.outingTime()); saveOuting() end
+      else O.leaveGroup(state, C.outingTime()); App.refreshOuting("ended") end
     end
     combat.playerGUID = C.playerGUID()
     honorKills = C.honorableKills()
@@ -382,8 +400,14 @@ local function handle(event, ...)
     state.meName = C.me()
     local old = state.id == msg.id and state.members and state.members[sender]
     local before = old and old.streak or 0
-    local change = O.receive(state, msg, sender, C.senderAuth(sender), C.outingTime(), C.senderAuth)
+    local previous = state.id ~= msg.id and O.isActive(state) and ns.CoreUtil.copy(state)
+    local now = C.outingTime()
+    local change = O.receive(state, msg, sender, C.senderAuth(sender), now, C.senderAuth)
     if change then
+      if previous and state.id ~= previous.id then
+        previous.endedAt = now
+        recordHistory(previous)
+      end
       if spreeSession ~= state.id then spreeSession, spreeSeen = state.id, {} end
       if msg.kind == "T" then
         local spreeEvent = S.remote(spreeSeen, sender, before, msg.streak or 0, C.outingTime())
@@ -514,6 +538,9 @@ if StaticPopupDialogs then
       TomeOfVengeanceDB = ns.Store.migrate({})
       App.db, sightings, names = TomeOfVengeanceDB, {}, {}
       outing, lastTally, lastPayload, sendingId = {}, nil, nil, nil
+      history = { outingHistory = {} }
+      H.seal(history)
+      saveHistory()
       spree, spreeSeen, spreeSession = S.new(), {}, nil
       grudgeAlerts, heardCache = {}, G.heardSet()
       grudges, grudgeQueue, grudgeLive, grudgeSession = G.new(), {}, {}, nil
