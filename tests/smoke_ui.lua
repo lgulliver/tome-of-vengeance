@@ -583,7 +583,7 @@ do
   print("PASS smoke Outing comms")
 end
 
-local function loadAddon(env, noLibraries)
+local function loadAddon(env, noLibraries, beforeLogin)
   local ns = {}
   local toc = assert(io.open("TomeOfVengeance/TomeOfVengeance.toc"))
   for line in toc:lines() do
@@ -594,8 +594,22 @@ local function loadAddon(env, noLibraries)
   end
   toc:close()
   env.fire("ADDON_LOADED", "TomeOfVengeance")
+  if beforeLogin then beforeLogin(ns) end
   env.fire("PLAYER_LOGIN")
   return ns
+end
+
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ok, ns = pcall(loadAddon, env, false, function(addon)
+    for i = 1, 2001 do
+      addon.App.db.players["P" .. i] = { kills = 1, deaths = 0, last = { t = "bad timestamp" } }
+    end
+  end)
+  check(ok, "bad prune record must not abort login: " .. tostring(ns))
+  check(ns.App.db.factionsSeen.Horde, "login continues after prune failure")
+  check(#env.messages == 0, "prune failure stays silent")
+  print("PASS smoke Pruning login error recovery")
 end
 
 for _, profile in ipairs({ "modern", "legacy", "bare" }) do
@@ -2301,12 +2315,12 @@ do
   local db = ns.App.db
   db.outingHistory[1].members["Hero-Home"].kills = 999
   env.elapse(1)
-  ns.App.startOuting(); ns.App.stopOuting()
+  ns.App.startOuting(); env.elapse(1); ns.App.stopOuting()
   check(ns.History.verify(db) and #db.outingHistory == 2, "new history sealed")
   check(ns.History.standings(db)[1].kills == 1, "saved history edits never resealed as live history")
   env.StaticPopupDialogs.TOMEOFVENGEANCE_RESET.OnAccept()
   env.elapse(1)
-  ns.App.startOuting(); ns.App.stopOuting()
+  ns.App.startOuting(); env.elapse(1); ns.App.stopOuting()
   check(#ns.App.db.outingHistory == 1 and ns.History.standings(ns.App.db)[1].kills == 0, "reset clears live history")
   print("PASS smoke History saved isolation and reset")
 end
@@ -2329,7 +2343,14 @@ for _, profile in ipairs({ "modern", "bare" }) do
     local msg = O.feedMessage(remote, kind, enemy, class)
     env.fire("CHAT_MSG_ADDON", O.PREFIX, O.encode(msg, sender or "Bob-Home"), channel or "RAID", sender or "Bob")
   end
+  local savedBeforeFeed = ns.App.db.outing
   receive("k", "Goma-Home", "MAGE")
+  check(ns.App.db.outing == savedBeforeFeed, "accepted K must not copy and seal outing")
+  check(state.sequences["Bob-Home"] == remote.seq, "accepted K advances live sequence")
+  check(savedBeforeFeed.sequences["Bob-Home"] ~= remote.seq, "K sequence waits for next save")
+  env.fire("PLAYER_LOGOUT")
+  local restored = O.restore(ns.App.db.outing)
+  check(restored.sequences["Bob-Home"] == remote.seq, "logout saves deferred K sequence")
   check(#Board.feed == 1 and Board.frame.feedRows[1]:GetText():find("Bob slew", 1, true), "remote feed rendered")
   local text = Board.frame.feedRows[1]:GetText()
   check(text:find("Goma", 1, true) and not text:find("Goma-Home", 1, true) and text:find("|c", 1, true), "enemy class colour and realm")

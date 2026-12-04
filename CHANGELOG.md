@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replace partial outing history with later final totals after resuming. Count each outing once in standings across local characters, preferring the latest final snapshot and then character name. Skip empty zero-duration legacy results.
+- Tolerate integer-second jitter in received outing feeds without accepting same-second bursts. Defer received feed saves until the next tally or logout, and copy only visible player search results.
+- Continue login silently when pruning encounters a malformed record.
+
 - Add a signed, display-only outing kill feed: the floating board shows the latest five kills/deaths for 60 seconds, including your own. Board settings include a Show kill feed toggle (default on).
 
 - Save up to 100 sealed outing results across characters, once per outing and character, including timeout, departure and replacement. Add Outing History final boards and Standings for All time, Last 30 days and This month, with participation counts. Invalid history resets with one notice.

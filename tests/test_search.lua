@@ -50,3 +50,22 @@ T.test("players_searches_all_foes_limit_and_order", function()
   T.eq(rows[100].kills, 11)
   T.eq(#ns.Search.players(db, ""), 100)
 end)
+
+T.test("players_copy_only_selected_survivors", function()
+  local db = { players = {} }
+  for _, guid in ipairs({ "A", "B", "C", "D" }) do
+    db.players[guid] = { name = "Foe", kills = 1, last = { t = 10 } }
+  end
+  local copy, copied = ns.CoreUtil.copy, 0
+  ns.CoreUtil.copy = function(value)
+    for _, rec in pairs(db.players) do if value == rec then copied = copied + 1 end end
+    return copy(value)
+  end
+  local ok, rows = pcall(ns.Search.players, db, "foe", 2)
+  ns.CoreUtil.copy = copy
+  T.ok(ok, rows)
+  T.eq(copied, 2)
+  T.eq({ rows[1].guid, rows[2].guid }, { "A", "B" })
+  rows[1].last.t = 99
+  T.eq(db.players.A.last.t, 10)
+end)

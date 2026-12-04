@@ -26,15 +26,25 @@ end
 -- Caller supplies validated live state, never an unverified SavedVariables snapshot.
 function H.record(db, state, me)
   if not state.id or not state.endedAt or not H.verify(db) then return false end
-  for _, entry in ipairs(db.outingHistory) do
-    if entry.id == state.id and entry.meName == me then return false end
+  if state.endedAt == state.startedAt and state.me.kills == 0 and state.me.deaths == 0 then
+    local hasOther
+    for name in pairs(state.members or {}) do if name ~= me then hasOther = true; break end end
+    if not hasOther then return false end
+  end
+  local index = #db.outingHistory + 1
+  for i, entry in ipairs(db.outingHistory) do
+    if entry.id == state.id and entry.meName == me then
+      if state.endedAt <= entry.endedAt then return false end
+      index = i
+      break
+    end
   end
   local entry = { id = state.id, meName = me, startedAt = state.startedAt,
     endedAt = state.endedAt, starter = state.starter, members = {} }
   for _, row in ipairs(ns.Outing.board(state, me)) do
     entry.members[row.name] = { kills = row.kills, deaths = row.deaths, best = row.best }
   end
-  db.outingHistory[#db.outingHistory + 1] = entry
+  db.outingHistory[index] = entry
   table.sort(db.outingHistory, newest)
   for i = #db.outingHistory, H.MAX + 1, -1 do db.outingHistory[i] = nil end
   H.seal(db)
@@ -48,8 +58,12 @@ function H.list(db)
 end
 
 function H.standings(db, since)
-  local members, rows = {}, {}
+  local members, rows, outings = {}, {}, {}
   for _, entry in ipairs(db.outingHistory) do
+    local previous = outings[entry.id]
+    if not previous or newest(entry, previous) then outings[entry.id] = entry end
+  end
+  for _, entry in pairs(outings) do
     if not since or entry.startedAt >= since then
       for name, rec in pairs(entry.members) do
         local row = members[name]

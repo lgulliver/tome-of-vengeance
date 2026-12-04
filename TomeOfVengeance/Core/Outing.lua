@@ -208,7 +208,7 @@ function O.receiveFeed(state, msg, sender, auth, now)
   local seq = state.sequences and state.sequences[sender] or 0
   if msg.seq <= seq then return end
   local rate = state.feedRates and state.feedRates[sender]
-  if rate and now - rate < O.THROTTLE then return end
+  if rate and now - rate < O.THROTTLE - 1 then return end
   state.feedRates = state.feedRates or {}
   state.feedRates[sender] = now
   state.sequences = state.sequences or {}
