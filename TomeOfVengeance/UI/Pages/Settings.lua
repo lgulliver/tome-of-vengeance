@@ -80,9 +80,10 @@ Book.registerSection("settings", {
   buildEntry = function(host, db)
     W.heading(host, "Sounds & records", 0)
     host.sounds, host.controls = {}, {}
-    for i, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
+    local labels = { spree3 = "Killing Spree", spree5 = "Rampage", spree10 = "Unstoppable", spree15 = "Godlike" }
+    for i, kind in ipairs({ "unlock", "title", "nemesis", "spree3", "spree5", "spree10", "spree15" }) do
       local y = -38 - (i - 1) * 82
-      W.heading(host, kind, y)
+      W.heading(host, labels[kind] or kind, y)
       local selectButton = W.soundPicker(host, kind, y - 32)
       local hint = Book.text(host, "", y - 60, 10, Theme.MUTED)
       local play = button(host, "Play", y - 32, function()
@@ -94,15 +95,15 @@ Book.registerSection("settings", {
       play.label:SetWidth(74)
       host.sounds[kind] = { select = selectButton, play = play, hint = hint }
     end
-    W.heading(host, "Floating outing board", -374)
-    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -410, 20, 100)
-    boardSlider(host, db, "outingBoardScale", "Board scale", -474, 70, 150)
-    toggle(host, db, "outingBoardLocked", "Lock position", -538, ns.UI.OutingBoard.refresh)
-    toggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -578, ns.UI.OutingBoard.refresh)
-    toggle(host, db, "killFeed", "Show kill feed", -618, ns.UI.OutingBoard.refresh)
-    host.erase = button(host, "Erase the Tome", -672, function()
+    W.heading(host, "Floating outing board", -620)
+    boardSlider(host, db, "outingBoardOpacity", "Background opacity", -656, 20, 100)
+    boardSlider(host, db, "outingBoardScale", "Board scale", -720, 70, 150)
+    toggle(host, db, "outingBoardLocked", "Lock position", -784, ns.UI.OutingBoard.refresh)
+    toggle(host, db, "outingBoardOnlyActive", "Show board only during outing", -824, ns.UI.OutingBoard.refresh)
+    toggle(host, db, "killFeed", "Show kill feed", -864, ns.UI.OutingBoard.refresh)
+    host.erase = button(host, "Erase the Tome", -918, function()
       if StaticPopup_Show then StaticPopup_Show("TOMEOFVENGEANCE_RESET") end
     end)
-    host:SetHeight(720)
+    host:SetHeight(966)
   end,
 })

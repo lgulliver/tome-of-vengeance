@@ -3,13 +3,14 @@ local _, ns = ...
 local Store = {}
 
 Store.DEFAULTS = {
-  version = 3,
+  version = 4,
   bestSpree = 0,
   settings = {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     killFeed = true, spreeAnnounce = true, outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true,
-    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree = "RAID_WARNING" },
+    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree3 = "RAID_WARNING",
+      spree5 = "RAID_WARNING", spree10 = "RAID_WARNING", spree15 = "RAID_WARNING" },
   },
   players = {}, races = {}, classes = {}, total = { kills = 0, deaths = 0 },
   titles = {}, ledger = {}, zones = {}, guildArchive = {}, factionsSeen = {}, outing = {}, outingHistory = {},
@@ -77,7 +78,21 @@ function Store.migrate(db)
       end
     end
   end
-  db.version = 3
+  if version == nil or version < 4 then
+    local sounds = db.settings.sounds
+    if sounds.spree ~= nil then
+      for _, kind in ipairs({ "spree3", "spree5", "spree10", "spree15" }) do
+        local choice = sounds.spree
+        if type(choice) == "table" then
+          choice = {}
+          for key, value in pairs(sounds.spree) do choice[key] = value end
+        end
+        sounds[kind] = choice
+      end
+      sounds.spree = nil
+    end
+  end
+  db.version = 4
   return db
 end
 

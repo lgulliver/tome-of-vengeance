@@ -8,7 +8,7 @@ local Sounds = {}
 -- supported client; any missing key falls back to 8959 at runtime via
 -- ns.Compat.playSound.
 Sounds.LIST = {
-  spree = {
+  spree3 = {
     { key = "RAID_WARNING", label = "Raid warning" },
     { key = "PVP_THROUGH_QUEUE", label = "PvP queue ready" },
     { key = "READY_CHECK", label = "Ready check" },
@@ -27,6 +27,10 @@ Sounds.LIST = {
     { key = "READY_CHECK", label = "Ready check" },
   },
 }
+
+for _, kind in ipairs({ "spree5", "spree10", "spree15" }) do
+  Sounds.LIST[kind] = Sounds.LIST.spree3
+end
 
 -- This registry accepts plain data only. Never index tables with metatables:
 -- even reading a field could otherwise execute an untrusted __index function.

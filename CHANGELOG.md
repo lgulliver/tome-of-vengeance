@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add separate Killing Spree, Rampage, Unstoppable and Godlike sound pickers for personal and guildmate tier-up toasts. Preserve the previous spree choice across all four tiers when upgrading; spree-ended toasts remain silent.
+
 - Replace partial outing history with later final totals after resuming. Count each outing once in standings across local characters, preferring the latest final snapshot and then character name. Skip empty zero-duration legacy results.
 - Tolerate integer-second jitter in received outing feeds without accepting same-second bursts. Defer received feed saves until the next tally or logout, and copy only visible player search results.
 - Continue login silently when pruning encounters a malformed record.

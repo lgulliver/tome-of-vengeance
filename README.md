@@ -83,9 +83,9 @@ Outing messages use only home PARTY/RAID channels. Joining from a tally requires
 
 ### Killing sprees
 
-Recorded kills build your personal session streak; a recorded death resets it. Reloading or logging out starts a fresh personal streak. Titles shows your account-wide best spree ever. Tiers are **Killing Spree** (3), **Rampage** (5), **Unstoppable** (10) and **Godlike** (15). Entering a tier shows a local toast and plays the selected **spree** sound; the existing Alert sounds toggle controls playback. Midnight honour-confirmed assists count under the same rules as personal tracking.
+Recorded kills build your personal session streak; a recorded death resets it. Reloading or logging out starts a fresh personal streak. Titles shows your account-wide best spree ever. Tiers are **Killing Spree** (3), **Rampage** (5), **Unstoppable** (10) and **Godlike** (15). Entering a tier shows a local toast and plays that tier's selected sound; the existing Alert sounds toggle controls playback. Settings has a separate picker for each tier, including built-in, custom, LibSharedMedia and OpenPeon choices. Upgrading copies your previous spree sound to all four tiers; fresh saves use Raid warning. Midnight honour-confirmed assists count under the same rules as personal tracking.
 
-During an outing, a separate outing streak starts at zero, stays within your outing kills, and resets on a recorded death. Signed tallies carry current streak, best of outing and the last killer. Guildmates see tier and spree-ended toasts, limited to one per member per five seconds. Your own broadcasts never duplicate your local tier toast. Turn off **Announce guildmates' sprees** to hide remote spree toasts while keeping the board columns. No extra addon messages or guild-chat announcements are sent.
+During an outing, a separate outing streak starts at zero, stays within your outing kills, and resets on a recorded death. Signed tallies carry current streak, best of outing and the last killer. Guildmates see tier and spree-ended toasts, limited to one per member per five seconds. Guildmate tier-up toasts use the matching tier sound; spree-ended toasts stay silent. Your own broadcasts never duplicate your local tier toast. Turn off **Announce guildmates' sprees** to hide remote spree toasts while keeping the board columns. No extra addon messages or guild-chat announcements are sent.
 
 Both boards show a fire texture column; hover a row for that member's best of outing. The Outing page adds a **Best spree** tile. Outing streaks and bests survive reload with the sealed outing score; this preserves the rule that a shared streak can reset only when recorded deaths increase. Personal session streak still resets on reload. Existing sealed outings retain authenticated local counters and spree fields during upgrade; old unsigned remote board metadata is discarded and repaired by fresh tallies.
 
@@ -152,7 +152,7 @@ The converter ships in repository source under `tools/`, excluded from addon rel
 
 ## Custom sounds
 
-Open `/tov settings` to choose and preview unlock, title, nemesis and spree sounds.
+Open `/tov settings` to choose and preview unlock, title, nemesis and each of the four spree tier sounds.
 Existing built-in choices remain saved. Each picker offers **Built-in**, **Custom**
 and **Installed packs** groups when available; clients without dropdown support
 cycle through the same choices.

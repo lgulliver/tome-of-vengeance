@@ -345,7 +345,7 @@ local function credit(held)
   creditedFeed("k", held.who)
   saveOuting()
   App.announce(announcements)
-  if tier then App.announce({ { kind = "spree", header = "Tome of Vengeance",
+  if tier then App.announce({ { kind = "spree", tier = tier, header = "Tome of Vengeance",
     title = tier .. "! (" .. spree.streak .. ")" } }) end
   local rec = G.avenge(grudges, held.who.guid, grudgeMe(), C.outingTime())
   if rec then queueGrudge(rec); refreshGrudges(); announceGrudge("avenged", rec) else refreshPlates() end
@@ -456,7 +456,7 @@ local function handle(event, ...)
           local title = spreeEvent == "ended" and (name .. "'s " .. S.tier(before) .. " was ended by "
             .. ns.Display.name(msg.killer ~= "" and msg.killer or "Unknown", nil, realm))
             or (name .. " is on a " .. spreeEvent .. "! (" .. msg.streak .. ")")
-          App.announce({ { kind = "spree", silent = spreeEvent == "ended", header = "Guild outing", title = title } })
+          App.announce({ { kind = "spree", tier = spreeEvent, silent = spreeEvent == "ended", header = "Guild outing", title = title } })
         end
       end
       App.refreshOuting(change)

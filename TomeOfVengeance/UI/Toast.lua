@@ -88,10 +88,12 @@ local function build()
   return f
 end
 
+local spreeSounds = { ["Killing Spree"] = "spree3", Rampage = "spree5", Unstoppable = "spree10", Godlike = "spree15" }
+
 local function play(ann)
   local settings = ns.App and ns.App.db and ns.App.db.settings or {}
   if settings.sound and not ann.silent then
-    ns.Compat.playSound(ns.Data.Sounds.forKind(ann.kind, settings))
+    ns.Compat.playSound(ns.Data.Sounds.forKind(ann.kind == "spree" and spreeSounds[ann.tier] or ann.kind, settings))
   end
 end
 

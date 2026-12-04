@@ -2,13 +2,13 @@ local ns, T = ...
 
 T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
-  T.eq(db.version, 3)
+  T.eq(db.version, 4)
   T.eq(db.bestSpree, 0)
   T.eq(db.settings, {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     killFeed = true, spreeAnnounce = true, outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
     alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true,
-    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree = "RAID_WARNING" },
+    sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree3 = "RAID_WARNING", spree5 = "RAID_WARNING", spree10 = "RAID_WARNING", spree15 = "RAID_WARNING" },
   })
   T.eq(db.total, { kills = 0, deaths = 0 })
   for _, key in ipairs({ "players", "races", "classes", "titles", "ledger", "factionsSeen" }) do
@@ -147,7 +147,7 @@ T.test("migrate_v1_drops_duplicate_deaths", function()
     },
   }
   db = ns.Store.migrate(db)
-  T.eq(db.version, 3)
+  T.eq(db.version, 4)
   T.eq(#db.ledger, 4)
   T.eq(db.zones["Unknown zone"], { k = 1, d = 3, since = 100, sub = {} })
   T.eq(db.total.deaths, 3)
@@ -187,7 +187,7 @@ T.test("migrate_v2_seeds_from_ledger", function()
     { t = 20, kind = "kill", zone = "" },
     { t = 25, kind = "death" },
   } })
-  T.eq(db.version, 3)
+  T.eq(db.version, 4)
   T.eq(db.zones, {
     Duskwood = { k = 1, d = 1, since = 10, sub = {} },
     ["Unknown zone"] = { k = 1, d = 1, since = 20, sub = {} },
@@ -199,7 +199,7 @@ end)
 
 T.test("migrate_fresh_no_seed", function()
   local db = ns.Store.migrate({ ledger = { { t = 1, kind = "kill", zone = "Duskwood" } } })
-  T.eq(db.version, 3)
+  T.eq(db.version, 4)
   T.eq(db.zones, {})
   T.eq(ns.Store.migrate(nil).zones, {})
 end)

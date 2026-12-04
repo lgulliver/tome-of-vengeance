@@ -60,7 +60,7 @@ for _, retail in ipairs({ true, false }) do
   check(not env.TomeOfVengeanceDB, "unrelated addon ignored")
   env.fire("ADDON_LOADED", "TomeOfVengeance")
   local db = env.TomeOfVengeanceDB
-  check(db.version == 3 and ns.App.db == db, "database initialised")
+  check(db.version == 4 and ns.App.db == db, "database initialised")
   env.fire("PLAYER_LOGIN")
   check(db.factionsSeen.Horde, "login faction")
   check(ns.Compat.isRetail() == retail, "flavour")
@@ -1608,6 +1608,56 @@ do
   print("PASS smoke Grudge live changes preserve gossip jitter")
 end
 
+-- Each local and remote tier routes through the real toast playback path.
+do
+  local env = dofile("tests/wow_stub.lua")
+  local ns = loadAddon(env)
+  env.homeGroup, env.homeRaid, env.leader = true, true, true
+  env.roster = { { name = "Hero", guild = true, leader = true }, { name = "Bob", guild = true } }
+  ns.App.startOuting()
+  env.advance(60)
+  local tiers = { { 3, "Killing Spree" }, { 5, "Rampage" }, { 10, "Unstoppable" }, { 15, "Godlike" } }
+  local last
+  local show = ns.UI.Toast.show
+  ns.UI.Toast.show = function(ann) last = ann; return show(ann) end
+  env.SOUNDKIT.READY_CHECK = 123456
+  local kills = 0
+  for _, tier in ipairs(tiers) do
+    for _, other in ipairs(tiers) do ns.App.db.settings.sounds["spree" .. other[1]] = "RAID_WARNING" end
+    ns.App.db.settings.sounds["spree" .. tier[1]] = "READY_CHECK"
+    for _ = kills + 1, tier[1] do
+      env.cleu = { 0, "PARTY_KILL", false, "ME", "Hero", 0x511, nil, "E1", "Fizz", 0x10548 }
+      env.fire("COMBAT_LOG_EVENT_UNFILTERED")
+    end
+    kills = tier[1]
+    env.advance(60)
+    check(last.tier == tier[2], "local announcement carries tier")
+    check(env.sounds[#env.sounds][1] == 123456, "local tier uses its selection")
+  end
+  local function receive(k, d, streak, best, seq)
+    local state = ns.App.outingState()
+    local text = ns.Outing.encode({ kind = "T", id = state.id, startedAt = state.startedAt,
+      kills = k, deaths = d, streak = streak, best = best, killer = "Foe-Away", seq = seq }, "Bob-Home")
+    env.fire("CHAT_MSG_ADDON", "TOVOUT", text, "RAID", "Bob")
+  end
+  env.SOUNDKIT.PVP_THROUGH_QUEUE = 654321
+  for i, tier in ipairs(tiers) do
+    for _, other in ipairs(tiers) do ns.App.db.settings.sounds["spree" .. other[1]] = "RAID_WARNING" end
+    ns.App.db.settings.sounds["spree" .. tier[1]] = "PVP_THROUGH_QUEUE"
+    env.elapse(30)
+    receive(tier[1] + 1, 0, tier[1] + 1, tier[1] + 1, i)
+    env.advance(60)
+    check(last.tier == tier[2], "remote announcement carries tier after skipped threshold")
+    check(env.sounds[#env.sounds][1] == 654321, "remote tier uses its selection")
+  end
+  local before = #env.sounds
+  env.elapse(5)
+  receive(16, 1, 0, 16, 5)
+  env.advance(60)
+  check(last.silent and #env.sounds == before, "ended spree stays silent")
+  print("PASS smoke all spree tiers local remote and silent ended")
+end
+
 -- Killing sprees: real recording, transport, controls and UI rendering.
 do
   local env = dofile("tests/wow_stub.lua")
@@ -1634,7 +1684,7 @@ do
     return result
   end
   env.SOUNDKIT.READY_CHECK = 123456
-  ns.App.db.settings.sounds.spree = "READY_CHECK"
+  ns.App.db.settings.sounds.spree3 = "READY_CHECK"
   for _ = 1, 3 do kill() end
   check(ns.App.db.bestSpree == 3, "best-ever persisted")
   check(spreeAnns()[1] and spreeAnns()[1].title == "Killing Spree! (3)", "local tier toast")
@@ -1667,10 +1717,10 @@ do
   book.leftPage.controls.spreeAnnounce:Click()
   env.elapse(10); receive(8, 1, 5, 5, 3)
   check(#spreeAnns() == count + 2, "setting suppresses remote toast")
-  local picker = book.rightPage.sounds.spree
+  local picker = book.rightPage.sounds.spree3
   check(picker, "spree sound dropdown exists")
   env.openMenu(picker.select)[2].func()
-  check(ns.App.db.settings.sounds.spree == "PVP_THROUGH_QUEUE", "spree sound choice saved")
+  check(ns.App.db.settings.sounds.spree3 == "PVP_THROUGH_QUEUE", "spree sound choice saved")
   picker.play:Click()
   check(env.sounds[#env.sounds][1], "spree sound preview")
   ns.UI.Book.open("outing")
@@ -1876,7 +1926,7 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
   if lsm then lsm:Register("sound", "ToV: Test - Clip", "Interface\\AddOns\\TestPack\\clip.ogg") end
   ns.UI.Book.open("settings")
   local book = env.TomeOfVengeanceBook
-  for _, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
+  for _, kind in ipairs({ "unlock", "title", "nemesis", "spree3", "spree5", "spree10", "spree15" }) do
     local pair = book.rightPage.sounds[kind]
     if mode ~= "cycle" then
       local items = env.openMenu(pair.select)
@@ -1960,7 +2010,7 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-file-api", "no-lsm", "n
     check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT.PVP_THROUGH_QUEUE or 8959), "disappearing LSM name uses title default")
     lsm:SetGlobal("sound", nil)
   end
-  for _, kind in ipairs({ "unlock", "title", "nemesis", "spree" }) do
+  for _, kind in ipairs({ "unlock", "title", "nemesis", "spree3", "spree5", "spree10", "spree15" }) do
     ns.App.db.settings.sounds[kind] = { kind = "lsm", name = "ToV: Missing" }
     ns.Compat.playSound(ns.Data.Sounds.forKind(kind, ns.App.db.settings))
     local key = ns.Data.Sounds.LIST[kind][1].key
@@ -2015,31 +2065,36 @@ for _, mode in ipairs({ "modern", "legacy", "cycle", "no-known-file" }) do
   } }, { name = "../hostile", display_name = "Bad", categories = {} } }
   env.fire("PLAYER_LOGIN")
   ns.UI.Book.open("settings")
-  local pair = env.TomeOfVengeanceBook.rightPage.sounds.title
-  if mode == "cycle" then
-    for _ = 1, 30 do
-      pair.select:Click()
-      local value = ns.App.db.settings.sounds.title
-      if type(value) == "table" and value.kind == "peon" and value.category then break end
+  for _, kind in ipairs({ "title", "spree3", "spree5", "spree10", "spree15" }) do
+    local pair = env.TomeOfVengeanceBook.rightPage.sounds[kind]
+    if mode == "cycle" then
+      for _ = 1, 30 do
+        pair.select:Click()
+        local value = ns.App.db.settings.sounds[kind]
+        if type(value) == "table" and value.kind == "peon" and value.category then break end
+      end
+    else
+      local found = false
+      for _, item in ipairs(env.openMenu(pair.select)) do
+        if item.text == "Random: task.complete" then item.func(); found = true end
+        check(item.text ~= "Bad", "hostile pack excluded")
+      end
+      check(found, mode .. " random menu entry exists")
     end
-  else
-    local found = false
-    for _, item in ipairs(env.openMenu(pair.select)) do
-      if item.text == "Random: task.complete" then item.func(); found = true end
-      check(item.text ~= "Bad", "hostile pack excluded")
-    end
-    check(found, mode .. " random menu entry exists")
+    check(ns.App.db.settings.sounds[kind].kind == "peon", mode .. " peon selected")
+    pair.play:Click(); local first = plays[#plays]
+    pair.play:Click(); check(plays[#plays] ~= first, mode .. " random avoids immediate repeat")
+    if mode ~= "no-known-file" then check(#ns.Data.Sounds.packs[1].categories["task.complete"] == 2, "unknown file filtered") end
+    ns.App.db.settings.sounds[kind] = { kind = "peon", pack = "peon", path = prefix .. "one.ogg" }
+    pair.play:Click(); check(plays[#plays] == prefix .. "one.ogg", "explicit clip playback")
+    local registry = env.TomeOfVengeancePacks
+    env.TomeOfVengeancePacks = nil
+    env.fire("PLAYER_LOGIN")
+    pair.play:Click()
+    check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT[ns.Data.Sounds.LIST[kind][1].key] or 8959), "missing peon pack default")
+    env.TomeOfVengeancePacks = registry
+    env.fire("PLAYER_LOGIN")
   end
-  check(ns.App.db.settings.sounds.title.kind == "peon", mode .. " peon selected")
-  pair.play:Click(); local first = plays[#plays]
-  pair.play:Click(); check(plays[#plays] ~= first, mode .. " random avoids immediate repeat")
-  if mode ~= "no-known-file" then check(#ns.Data.Sounds.packs[1].categories["task.complete"] == 2, "unknown file filtered") end
-  ns.App.db.settings.sounds.title = { kind = "peon", pack = "peon", path = prefix .. "one.ogg" }
-  pair.play:Click(); check(plays[#plays] == prefix .. "one.ogg", "explicit clip playback")
-  env.TomeOfVengeancePacks = nil
-  env.fire("PLAYER_LOGIN")
-  pair.play:Click()
-  check(env.sounds[#env.sounds][1] == (env.SOUNDKIT and env.SOUNDKIT.PVP_THROUGH_QUEUE or 8959), "missing peon pack default")
   print("PASS smoke OpenPeon " .. mode)
 end
 
