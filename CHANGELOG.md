@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Track WoW Forever's Skyborne race. Kills and deaths against Skyborne players were saved per foe but never reached the race tally, so the race never unlocked. Skyborne now appears in the Races section on Forever only, and existing saves backfill the tally on first login from foes already recorded.
 
