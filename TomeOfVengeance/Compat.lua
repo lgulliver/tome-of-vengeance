@@ -56,6 +56,10 @@ function Compat.isRetail()
   return WOW_PROJECT_ID ~= nil and WOW_PROJECT_MAINLINE ~= nil and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE
 end
 
+function Compat.isForever()
+  return GetBuildInfo ~= nil and select(4, GetBuildInfo()) == 16001
+end
+
 function Compat.expansion()
   if GetClientDisplayExpansionLevel then return GetClientDisplayExpansionLevel() end
   local interface = GetBuildInfo and select(4, GetBuildInfo()) or 10000

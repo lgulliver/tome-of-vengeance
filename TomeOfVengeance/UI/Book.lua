@@ -291,7 +291,8 @@ function Book.isShown(section)
 end
 
 local function display(entry, kind)
-  if kind == "race" and C_CreatureInfo and C_CreatureInfo.GetRaceInfo then
+  -- Forever-only races span two faction-named raceIDs; keep the shared name.
+  if kind == "race" and not entry.forever and C_CreatureInfo and C_CreatureInfo.GetRaceInfo then
     local info = C_CreatureInfo.GetRaceInfo(entry.raceID)
     if info and info.raceName then return info.raceName end
   elseif kind == "class" then
@@ -317,7 +318,8 @@ function Book.collection(kind, heading)
     label = section, order = kind == "race" and 1 or 2,
     buildIndex = function(host, db)
       local y = W.heading(host, heading, 0)
-      local entries = kind == "race" and ns.Roster.races(ns.Compat.expansion(), ns.Compat.isRetail(), db.factionsSeen)
+      local entries = kind == "race" and ns.Roster.races(ns.Compat.expansion(), ns.Compat.isRetail(),
+        db.factionsSeen, ns.Compat.isForever())
         or ns.Roster.classes(ns.Compat.expansion())
       host.rows = {}
       for _, entry in ipairs(entries) do

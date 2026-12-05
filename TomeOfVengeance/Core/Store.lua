@@ -3,7 +3,7 @@ local _, ns = ...
 local Store = {}
 
 Store.DEFAULTS = {
-  version = 4,
+  version = 5,
   bestSpree = 0,
   settings = {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
@@ -65,6 +65,29 @@ local function dropDuplicateDeaths(db)
   db.ledger = kept
 end
 
+-- Kills on a race missing from Data/Races (e.g. Forever's Skyborne)
+-- were kept per player but never tallied; rebuild only races with no tally yet.
+local function backfillRaces(db)
+  local found = {}
+  for _, rec in pairs(db.players) do
+    local file = rec.raceFile
+    if file and db.races[file] == nil and ns.Roster.race(file) then
+      local counts = found[file] or { kills = 0, deaths = 0 }
+      found[file] = counts
+      counts.kills = counts.kills + (tonumber(rec.kills) or 0)
+      counts.deaths = counts.deaths + (tonumber(rec.deaths) or 0)
+      local first = rec.first and rec.first.t
+      if (tonumber(rec.kills) or 0) > 0 and type(first) == "number"
+        and (counts.unlockedAt == nil or first < counts.unlockedAt) then
+        counts.unlockedAt = first
+      end
+    end
+  end
+  for file, counts in pairs(found) do
+    if counts.kills > 0 or counts.deaths > 0 then db.races[file] = counts end
+  end
+end
+
 function Store.migrate(db)
   db = db or {}
   local version = db.version
@@ -92,7 +115,8 @@ function Store.migrate(db)
       sounds.spree = nil
     end
   end
-  db.version = 4
+  if version ~= nil and version < 5 then backfillRaces(db) end
+  db.version = 5
   return db
 end
 

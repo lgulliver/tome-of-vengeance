@@ -81,7 +81,7 @@ for _, retail in ipairs({ true, false }) do
   check(not env.TomeOfVengeanceDB, "unrelated addon ignored")
   env.fire("ADDON_LOADED", "TomeOfVengeance")
   local db = env.TomeOfVengeanceDB
-  check(db.version == 4 and ns.App.db == db, "database initialised")
+  check(db.version == 5 and ns.App.db == db, "database initialised")
   env.fire("PLAYER_LOGIN")
   check(db.factionsSeen.Horde, "login faction")
   check(ns.Compat.isRetail() == retail, "flavour")
@@ -425,10 +425,12 @@ for _, retail in ipairs({ true, false }) do
   local fallback = {}
   setfenv(assert(loadfile("TomeOfVengeance/Compat.lua")), env)("TomeOfVengeance", fallback)
   check(fallback.Compat.expansion() == 0, "Forever expansion fallback")
+  check(fallback.Compat.isForever(), "Forever detected")
 
   env.GetBuildInfo = function() return "5.5", "", "", 50504 end
   setfenv(assert(loadfile("TomeOfVengeance/Compat.lua")), env)("TomeOfVengeance", fallback)
   check(fallback.Compat.expansion() == 4, "Classic expansion fallback")
+  check(not fallback.Compat.isForever(), "Classic is not Forever")
 
   env.setAPI("PlaySound", function() error("sound unavailable") end)
   check(pcall(ns.Compat.playSound, "MISSING"), "sound errors contained")

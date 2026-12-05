@@ -25,7 +25,7 @@ T.test("migration_copies_legacy_spree_choices_once", function()
     for _, choice in ipairs({ "READY_CHECK", { kind = "custom", slot = 2 },
       { kind = "lsm", name = "ToV: Test" }, { kind = "peon", pack = "peon", category = "task.complete" } }) do
       local db = ns.Store.migrate({ version = version, settings = { sounds = { spree = choice } } })
-      T.eq(db.version, 4)
+      T.eq(db.version, 5)
       T.eq(db.settings.sounds.spree, nil)
       for _, kind in ipairs({ "spree3", "spree5", "spree10", "spree15" }) do
         T.eq(db.settings.sounds[kind], choice)

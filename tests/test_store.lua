@@ -2,7 +2,7 @@ local ns, T = ...
 
 T.test("migrate_fills_defaults", function()
   local db = ns.Store.migrate({})
-  T.eq(db.version, 4)
+  T.eq(db.version, 5)
   T.eq(db.bestSpree, 0)
   T.eq(db.settings, {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
@@ -147,7 +147,7 @@ T.test("migrate_v1_drops_duplicate_deaths", function()
     },
   }
   db = ns.Store.migrate(db)
-  T.eq(db.version, 4)
+  T.eq(db.version, 5)
   T.eq(#db.ledger, 4)
   T.eq(db.zones["Unknown zone"], { k = 1, d = 3, since = 100, sub = {} })
   T.eq(db.total.deaths, 3)
@@ -187,7 +187,7 @@ T.test("migrate_v2_seeds_from_ledger", function()
     { t = 20, kind = "kill", zone = "" },
     { t = 25, kind = "death" },
   } })
-  T.eq(db.version, 4)
+  T.eq(db.version, 5)
   T.eq(db.zones, {
     Duskwood = { k = 1, d = 1, since = 10, sub = {} },
     ["Unknown zone"] = { k = 1, d = 1, since = 20, sub = {} },
@@ -199,7 +199,27 @@ end)
 
 T.test("migrate_fresh_no_seed", function()
   local db = ns.Store.migrate({ ledger = { { t = 1, kind = "kill", zone = "Duskwood" } } })
-  T.eq(db.version, 4)
+  T.eq(db.version, 5)
   T.eq(db.zones, {})
   T.eq(ns.Store.migrate(nil).zones, {})
+end)
+
+T.test("migrate_v5_backfills_races_missing_from_tally", function()
+  local db = ns.Store.migrate({ version = 4,
+    races = { Gnome = { kills = 1, deaths = 0, unlockedAt = 5 } },
+    players = {
+      G1 = { raceFile = "Skyborne", kills = 2, deaths = 1, first = { t = 300 } },
+      G2 = { raceFile = "Skyborne", kills = 1, deaths = 0, first = { t = 200 } },
+      G3 = { raceFile = "Skyborne", kills = 0, deaths = 2, first = { t = 100 } },
+      G4 = { raceFile = "Gnome", kills = 7, deaths = 0, first = { t = 1 } },
+      G5 = { raceFile = "Unknown", kills = 3, deaths = 0, first = { t = 1 } },
+      G6 = { raceFile = "Dwarf", kills = 0, deaths = 1, first = { t = 50 } },
+    } })
+  T.eq(db.version, 5)
+  T.eq(db.races.Skyborne, { kills = 3, deaths = 3, unlockedAt = 200 })
+  T.eq(db.races.Gnome, { kills = 1, deaths = 0, unlockedAt = 5 })
+  T.eq(db.races.Dwarf, { kills = 0, deaths = 1 })
+  T.eq(db.races.Unknown, nil)
+  ns.Store.migrate(db)
+  T.eq(db.races.Skyborne, { kills = 3, deaths = 3, unlockedAt = 200 })
 end)

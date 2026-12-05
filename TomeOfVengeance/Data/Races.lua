@@ -31,4 +31,7 @@ ns.Data.Races = {
   { raceFile = "Dracthyr", raceID = 52, faction = "Neutral", since = 9, singular = "Dracthyr", plural = "Dracthyr" },
   { raceFile = "EarthenDwarf", raceID = 84, faction = "Neutral", since = 10, singular = "Earthen", plural = "Earthen" },
   { raceFile = "Harronir", raceID = 86, faction = "Neutral", since = 11, singular = "Haranir", plural = "Haranir" },
+  -- WoW Forever only: High Order (95, Alliance) and Windshaper (96, Horde) share this token.
+  { raceFile = "Skyborne", raceID = 95, faction = "Neutral", since = 0, forever = true,
+    singular = "Skyborne", plural = "Skyborne" },
 }

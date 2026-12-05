@@ -1,8 +1,8 @@
 local ns, T = ...
 
-local function raceFiles(expansion, retail, factions)
+local function raceFiles(expansion, retail, factions, forever)
   local files = {}
-  for _, race in ipairs(ns.Roster.races(expansion, retail, factions)) do
+  for _, race in ipairs(ns.Roster.races(expansion, retail, factions, forever)) do
     files[#files + 1] = race.raceFile
   end
   return files
@@ -39,7 +39,18 @@ T.test("retail_lists_every_race_in_data_order", function()
     "HighmountainTauren", "VoidElf", "LightforgedDraenei", "ZandalariTroll", "KulTiran",
     "DarkIronDwarf", "Vulpera", "MagharOrc", "Mechagnome", "Dracthyr", "EarthenDwarf", "Harronir",
   })
-  T.eq(#ns.Roster.races(99, true, {}), #ns.Data.Races)
+end)
+
+T.test("forever_lists_skyborne_with_classic_races", function()
+  T.eq(raceFiles(0, false, { Horde = true }, true), { "Human", "Dwarf", "NightElf", "Gnome", "Skyborne" })
+  T.eq(raceFiles(0, false, { Alliance = true }, true), { "Orc", "Scourge", "Tauren", "Troll", "Skyborne" })
+  T.eq(ns.Roster.race("Skyborne").faction, "Neutral")
+end)
+
+T.test("forever_only_races_hidden_elsewhere", function()
+  for _, files in ipairs({ raceFiles(0, false, { Horde = true, Alliance = true }), raceFiles(99, true, {}) }) do
+    for _, file in ipairs(files) do T.ok(file ~= "Skyborne", file) end
+  end
 end)
 
 T.test("race_expansion_boundaries", function()
