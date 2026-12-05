@@ -17,6 +17,32 @@ flavours() {
     classic-mists -mists "$CLASSIC_MISTS_INTERFACES" auto
 }
 
+# Prints the CHANGELOG section for a version, without its heading or surrounding blank lines.
+# A prerelease (1.2.0-beta.1) uses "## 1.2.0", else "## Unreleased". Fails when there is none,
+# so a release never ships with empty notes on GitHub, CurseForge or Wago.
+release_notes() {
+  local version=$1 changelog=${2:-CHANGELOG.md} heading notes
+  local headings=("## ${version%%-*}")
+  [[ "$version" == *-* ]] && headings+=("## Unreleased")
+  for heading in "${headings[@]}"; do
+    notes=$(tr -d '\r' < "$changelog" | awk -v h="$heading" '
+      $0 == h {on = 1; next}
+      on && /^## / {exit}
+      on {lines[++n] = $0}
+      END {
+        first = 1; while (first <= n && lines[first] ~ /^[ \t]*$/) first++
+        last = n; while (last >= first && lines[last] ~ /^[ \t]*$/) last--
+        for (i = first; i <= last; i++) print lines[i]
+      }')
+    if [[ -n "$notes" ]]; then
+      printf '%s\n' "$notes"
+      return 0
+    fi
+  done
+  echo "No $changelog section for $version" >&2
+  return 1
+}
+
 build() {
   local version="${GITHUB_REF_NAME#v}"
   local toc=TomeOfVengeance/TomeOfVengeance.toc
@@ -50,6 +76,7 @@ build() {
   local dist="${DIST_DIR:-dist}" stage stability=release
   mkdir -p "$dist"
   dist=$(cd "$dist" && pwd)
+  release_notes "$version" > "$dist/notes.md"
   stage=$(mktemp -d)
   trap 'rm -rf "$stage"' EXIT
   cp -R TomeOfVengeance "$stage/TomeOfVengeance"

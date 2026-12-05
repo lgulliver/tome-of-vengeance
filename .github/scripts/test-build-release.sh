@@ -24,3 +24,19 @@ while IFS=$'\t' read -r flavour archive; do
 done < "$work/dist/packages.tsv"
 test "$count" -eq 5
 echo "$count release archives passed"
+
+# Release notes come from this version's CHANGELOG section, without its heading or later sections.
+notes="$work/dist/notes.md"
+[[ "$(head -1 "$notes")" == "- Killing sprees and outing streaks count killing blows only."* ]] \
+  || { echo "FAIL notes: should start with the first $version entry" >&2; exit 1; }
+[[ "$(tail -1 "$notes")" == "- Added Guilds page ranking enemy guilds" ]] \
+  || { echo "FAIL notes: should end with the last $version entry" >&2; exit 1; }
+if grep -q '^## ' "$notes"; then echo "FAIL notes: contains a heading" >&2; exit 1; fi
+source .github/scripts/build-release.sh
+printf '# Changelog\n\n## Unreleased\n\n- beta change\n\n## 1.0.0\n\n- old\n' > "$work/cl.md"
+[[ "$(release_notes 1.1.0-beta.1 "$work/cl.md")" == "- beta change" ]] || { echo "FAIL notes: beta should use Unreleased" >&2; exit 1; }
+if release_notes 1.1.0 "$work/cl.md" > /dev/null 2>&1; then
+  echo "FAIL notes: release without a CHANGELOG section should fail" >&2
+  exit 1
+fi
+echo "PASS release notes"
