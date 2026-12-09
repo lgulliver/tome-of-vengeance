@@ -127,6 +127,12 @@ function Compat.killingBlows()
   if not Compat.isSecret(blows) and type(blows) == "number" then return blows end
 end
 
+-- Saves a screenshot to the client's Screenshots folder; false where unavailable.
+function Compat.screenshot()
+  if not Screenshot then return false end
+  return (pcall(Screenshot))
+end
+
 function Compat.requestScores()
   if RequestBattlefieldScoreData then pcall(RequestBattlefieldScoreData) end
 end

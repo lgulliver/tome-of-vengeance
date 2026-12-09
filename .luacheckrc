@@ -17,7 +17,7 @@ globals = {
 
 read_globals = {
   "bit", "WOW_PROJECT_ID", "WOW_PROJECT_MAINLINE", "GetClientDisplayExpansionLevel",
-  "GetBuildInfo", "UnitGUID", "UnitName", "GetRealmName", "UnitFactionGroup",
+  "GetBuildInfo", "Screenshot", "UnitGUID", "UnitName", "GetRealmName", "UnitFactionGroup",
   "GetPlayerInfoByGUID", "UnitIsVisible", "UnitLevel", "GetGuildInfo", "IsInInstance",
   "GetRealZoneText", "GetSubZoneText", "time", "GetTime", "issecretvalue",
   "PlaySoundFile", "C_UIFileAsset", "LibStub", "PlaySound", "SOUNDKIT", "CreateFrame", "Ambiguate", "UnitIsPlayer", "UnitCanAttack",

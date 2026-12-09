@@ -8,7 +8,7 @@ Store.DEFAULTS = {
   settings = {
     outingBoardOpacity = 90, outingBoardScale = 100, outingBoardLocked = false, outingBoardOnlyActive = true,
     killFeed = true, spreeAnnounce = true, outingBoard = {}, outingBoardEnabled = true, outingSummary = false,
-    alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true,
+    alerts = true, sound = true, nemesisThreshold = 3, minimap = true, plateMarkers = true, killScreenshot = false,
     sounds = { unlock = "READY_CHECK", title = "PVP_THROUGH_QUEUE", nemesis = "RAID_WARNING", spree3 = "RAID_WARNING",
       spree5 = "RAID_WARNING", spree10 = "RAID_WARNING", spree15 = "RAID_WARNING" },
   },

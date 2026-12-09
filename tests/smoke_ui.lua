@@ -1315,7 +1315,7 @@ for _, case in ipairs(controlCases) do
     scroll:GetScript("OnMouseWheel")(scroll, -2)
     check(scroll:GetVerticalScroll() == 60, profile .. " wheel scroll works")
   end
-  for _, key in ipairs({ "alerts", "sound", "minimap", "outingBoardEnabled", "outingSummary", "plateMarkers" }) do
+  for _, key in ipairs({ "alerts", "sound", "minimap", "outingBoardEnabled", "outingSummary", "plateMarkers", "killScreenshot" }) do
     local control = settingsControl(book, key)
     check(control ~= nil, profile .. " missing checkbox " .. key)
     check(control._template == (not bare and "UICheckButtonTemplate" or nil), profile .. " checkbox template")
@@ -2851,6 +2851,42 @@ do
   for _ = 1, 3 do kill(true) end
   check(#anns == 3, "sprees start once the scoreboard fills")
   print("PASS smoke Midnight sprees need killing blows")
+end
+
+-- Killing blows take a screenshot only while the setting is on.
+do
+  local env = dofile("tests/wow_stub.lua")
+  env.C_Secrets = { HasSecretRestrictions = function() return true end }
+  local shots, honors, kb = 0, 0, 7
+  env.Screenshot = function() shots = shots + 1 end
+  env.GetPVPSessionStats = function() return honors end
+  env.C_PvP = { GetScoreInfoByPlayerGuid = function(guid)
+    if guid == "ME" then return { killingBlows = kb } end
+  end }
+  env.RequestBattlefieldScoreData = function() end
+  local ns = loadAddon(env)
+  env.setAPI("IsInInstance", function() return true, "pvp" end)
+  local settings = ns.App.db.settings
+  local function kill(blow)
+    env.fire("PLAYER_TARGET_CHANGED")
+    env.fire("UNIT_DIED", "E1")
+    honors = honors + 1; env.fire("PLAYER_PVP_KILLS_CHANGED")
+    if blow then kb = kb + 1; env.fire("UPDATE_BATTLEFIELD_SCORE") end
+    env.skip(1.5)
+  end
+  env.fire("UPDATE_BATTLEFIELD_SCORE")
+  kill(true)
+  check(shots == 0, "no screenshot while the setting is off")
+  settings.killScreenshot = true
+  kill(false)
+  env.elapse(6)
+  check(shots == 0, "assists take no screenshot")
+  kill(true)
+  check(shots == 1, "killing blow takes a screenshot when enabled")
+  settings.killScreenshot = false
+  kill(true)
+  check(shots == 1, "turning the setting off stops screenshots")
+  print("PASS smoke killing blow screenshot")
 end
 
 print(smokeProfiles .. " smoke profiles passed, 0 failed")

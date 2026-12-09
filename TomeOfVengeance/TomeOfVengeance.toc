@@ -2,7 +2,7 @@
 ## Title: Tome of Vengeance
 ## Notes: Remember every foe you've slain and every foe who slew you.
 ## SavedVariables: TomeOfVengeanceDB
-## Version: 0.2.1
+## Version: 0.3.0
 ## OptionalDeps: LibSharedMedia-3.0
 ## AddonCompartmentFunc: TomeOfVengeance_OnCompartmentClick
 

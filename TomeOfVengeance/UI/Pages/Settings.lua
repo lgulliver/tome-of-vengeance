@@ -69,6 +69,7 @@ Book.registerSection("settings", {
       local y = W.heading(host, "General", 0)
       for _, entry in ipairs({ { "alerts", "Nemesis alerts" }, { "sound", "Alert sounds" },
         { "minimap", "Minimap button" }, { "plateMarkers", "Mark revenge targets on nameplates" },
+        { "killScreenshot", "Screenshot on killing blows" },
         { "spreeAnnounce", "Announce guildmates' sprees" } }) do
         local setting = entry[1]
         y = toggle(host, db, setting, entry[2], y, function()

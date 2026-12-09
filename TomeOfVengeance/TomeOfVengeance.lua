@@ -138,7 +138,17 @@ end
 -- Without the combat log only a battleground scoreboard rise confirms a
 -- killing blow, so a kill's outing credit and spree step wait for it briefly.
 local blows, blowBase, scoresAskedAt = ns.Confirm.new(5), nil, nil
+local lastShot
+-- Waits a beat so the kill is on screen; one shot per second covers multi-kills.
+local function killShot()
+  if not App.db.settings.killScreenshot then return end
+  local now = GetTime and GetTime() or 0
+  if lastShot and now - lastShot < 1 then return end
+  lastShot = now
+  if C_Timer_After then C_Timer_After(0.3, function() pcall(C.screenshot) end) else C.screenshot() end
+end
 local function stepSpree()
+  killShot()
   local tier = S.kill(spree)
   App.db.bestSpree = spree.best
   if tier then App.announce({ { kind = "spree", tier = tier, header = "Tome of Vengeance",
