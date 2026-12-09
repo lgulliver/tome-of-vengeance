@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Add an optional **Screenshot on killing blows** setting (Settings → General, off by default). It saves a screenshot to the game's Screenshots folder about 0.3 seconds after each confirmed killing blow, at most one per second. Assists never trigger it.
+
 ## 0.2.1
 
 - Track WoW Forever's Skyborne race. Kills and deaths against Skyborne players were saved per foe but never reached the race tally, so the race never unlocked. Skyborne now appears in the Races section on Forever only, and existing saves backfill the tally on first login from foes already recorded.
